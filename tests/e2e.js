@@ -95,7 +95,7 @@ function createHarness(viewW = 430, viewH = 860) {
   };
 
   vm.createContext(win);
-  for (const f of ["src/data.js", "src/audio.js", "src/art.js", "src/combat.js", "src/ui.js", "src/main.js"]) {
+  for (const f of ["src/data.js", "src/audio.js", "src/art.js", "src/combat.js", "src/pixi_stage.js", "src/ui.js", "src/main.js"]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), win, { filename: f });
   }
   return win.__ca;
@@ -104,7 +104,7 @@ function createHarness(viewW = 430, viewH = 860) {
 async function runTests() {
   console.log("1) Loading headless E2E harness at 430x860...");
   const app = createHarness(430, 860);
-  const { DATA, AUDIO, COMBAT, UI, updateFrame, renderFrame, onDown, onMove, onUp } = app;
+  const { DATA, AUDIO, COMBAT, PIXI: PX, UI, updateFrame, renderFrame, onDown, onMove, onUp } = app;
   const { G } = COMBAT;
   const { Meta, TECHS, PLUGINS, PILOTS, ACHIEVEMENTS, CHAPTERS, SKINS } = DATA;
 
@@ -220,24 +220,38 @@ async function runTests() {
   onDown(UI.ui.wheelBtn.x + 5, UI.ui.wheelBtn.y + 5); // collect
   assert.strictEqual(G.state, "playing");
 
-  // 7) Multi-phase Boss 3-Tier HP Break & Defeat -> CLEAR!! -> Results
-  console.log("7) Verifying 3-Tier Boss Phase Break, Defeat & Results...");
+  // 7) Multi-phase Boss 3-Tier HP Break & Defeat -> CLEAR!! -> Results (and active wave score stability)
+  console.log("7) Verifying active wave score invariants & 3-Tier Boss Phase Break, Defeat & Results...");
+  COMBAT.startRun("story", 1, true);
+  onDown(215, 650);
+  for (let i = 0; i < 600; i++) {
+    onMove(215 + Math.sin(i * 0.08) * 140, 650);
+    updateFrame(0.016);
+    if (G.state === "levelup") onDown(UI.ui.draftCards[0].x + 5, UI.ui.draftCards[0].y + 5);
+    assert.ok(Number.isFinite(G.score) && Number.isFinite(Meta.points) && Number.isFinite(Meta.stars), "Score & wallet never become NaN");
+  }
   COMBAT.startRun("story", 1, true);
   COMBAT.startWave(5); // Final Boss of Chapter 1
   const boss = COMBAT.enemies.find((e) => e.type === "boss");
-  assert.ok(boss, "Final wave spawns Boss");
+  assert.ok(boss && boss.name && boss.name.length > 0, "Final wave spawns Boss with valid name");
   boss.entering = false;
   COMBAT.damageEnemy(boss, boss.maxhp * 0.4);
+  updateFrame(0.016);
   assert.strictEqual(boss.rage, 1, "Phase 2 breaks cleanly");
+  assert.ok(PX && PX.dmgNums.length > 0, "Hit emits floating damage numbers");
+  assert.ok(PX && PX.barShards.length > 0, "Boss phase break shatters HP bar into shards");
   boss.phaseArmorT = 0;
   COMBAT.damageEnemy(boss, boss.maxhp * 0.35);
   assert.strictEqual(boss.rage, 2, "Phase 3 breaks cleanly");
   boss.phaseArmorT = 0;
   COMBAT.damageEnemy(boss, boss.maxhp);
-  for (let i = 0; i < 45; i++) updateFrame(0.05);
+  updateFrame(0.016);
+  assert.ok(PX && PX.cam.slowMo < 0.5, "Boss defeat triggers dramatic slow-motion");
+  for (let i = 0; i < 65; i++) updateFrame(0.05);
   assert.strictEqual(G.state, "results");
   assert.strictEqual(G.results.cleared, true);
   assert.ok(Meta.chapterStars[1] >= 1, "Story Chapter 1 star saved");
+  for (let i = 0; i < 30; i++) updateFrame(0.05);
   renderFrame();
 
   // 8) Shop (Points + NT$ Modal + Bundles), Hangar, Achievements filter + pagination

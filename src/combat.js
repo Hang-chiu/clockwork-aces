@@ -9,11 +9,11 @@
 
   const ENEMY_TYPES = [
     { id: "grunt",     name: "發條斥候", index: 0, hp: 2,  r: 22, speed: 128, score: 120, color: "#d94e34", large: false },
-    { id: "bat",       name: "夜蝠滑翔", index: 1, hp: 2,  r: 21, speed: 145, color: "#9b59ff", large: false },
-    { id: "bomber",    name: "發條圓桶", index: 2, hp: 6,  r: 27, speed: 78,  color: "#eab43d", large: true  },
-    { id: "dragonfly", name: "蒼穹蜻蜓", index: 3, hp: 4,  r: 24, speed: 95,  color: "#5ce1ff", large: false },
-    { id: "teapot",    name: "粉紋茶壺", index: 4, hp: 5,  r: 25, speed: 84,  color: "#ff7cb8", large: false },
-    { id: "warden",    name: "鋼鐵騎士", index: 5, hp: 10, r: 31, speed: 62,  color: "#6d8c4d", large: true  },
+    { id: "bat",       name: "夜蝠滑翔", index: 1, hp: 2,  r: 21, speed: 145, score: 140, color: "#9b59ff", large: false },
+    { id: "bomber",    name: "發條圓桶", index: 2, hp: 6,  r: 27, speed: 78,  score: 260, color: "#eab43d", large: true  },
+    { id: "dragonfly", name: "蒼穹蜻蜓", index: 3, hp: 4,  r: 24, speed: 95,  score: 200, color: "#5ce1ff", large: false },
+    { id: "teapot",    name: "粉紋茶壺", index: 4, hp: 5,  r: 25, speed: 84,  score: 240, color: "#ff7cb8", large: false },
+    { id: "warden",    name: "鋼鐵騎士", index: 5, hp: 10, r: 31, speed: 62,  score: 380, color: "#6d8c4d", large: true  },
   ];
 
   // 14-segment Lucky Wheel prize pool (weapons, plugins, heals & points)
@@ -88,6 +88,9 @@
   let player = null;
   let bullets = [], ebullets = [], enemies = [], crates = [], drops = [], particles = [], texts = [];
   let techOrbs = [], airstrikes = [];
+  // Render-side event bus (consumed by the PixiJS FX layer each frame)
+  const events = [];
+  function emit(t, o) { if (events.length < 400) events.push(Object.assign({ t }, o)); }
 
   function setViewport(w, h) {
     W = Math.max(320, w); H = Math.max(480, h);
@@ -186,7 +189,7 @@
     ebullets = [];
     enemies = enemies.filter((e) => e.type === "boss");
     enemies.push({
-      type: "boss", isMini, kind: def.kind, index: def.kind,
+      type: "boss", isMini, kind: def.kind, index: def.kind, name: isMini ? ("中魔王 · " + def.name) : def.name, score: 3500,
       x: W / 2, y: -110 * sc, targetY: 122 * sc, r: (isMini ? 42 : 56) * sc,
       hp: hpBase, maxhp: hpBase, color: def.color, core: def.core,
       entering: true, enterT: 0, rage: 0, phaseArmorT: 0, flash: 0, t: 0,
@@ -195,6 +198,7 @@
     });
     G.alertBannerT = 1.1;
     G.alertLabel = isMini ? "MINI BOSS INCOMING!" : "WARNING · STAGE BOSS!";
+    emit("bossEnter", { mini: isMini });
     AudioSys.alertSiren();
     AudioSys.bossEnter();
     AudioSys.syncBoss(!isMini);
@@ -270,6 +274,7 @@
 
   function absorbPink(b) {
     b.dead = true;
+    emit("absorb", { x: b.x, y: b.y, heart: !!b.heartPink, star: !!b.pinkStar });
     G.pinks++;
     G.combo++; G.comboT = 3.0;
     Meta.incStat("pinks", 1);
@@ -426,6 +431,7 @@
     G.partnerCharge = 0;
     G.partnerActiveT = 4.2;
     G.switchBannerT = 0.95;
+    emit("switch", { x: player.x, y: player.y });
     player.invuln = Math.max(player.invuln, 0.95);
     Meta.incStat("switches", 1);
     for (const b of ebullets) {
@@ -447,6 +453,7 @@
     G.ultActiveT = 2.4;
     const pf = Meta.pilotDef();
     G.ultCutin = { pilot: pf, t: 0, dur: 1.4 };
+    emit("ult", { x: player.x, y: player.y });
     player.invuln = Math.max(player.invuln, 2.2);
     ebullets = [];
     G.shake = 12; G.flash = 0.35; G.flashColor = "255,235,140";
@@ -463,6 +470,7 @@
   function useBomb() {
     if (!player || G.state !== "playing" || player.bombs <= 0) return false;
     player.bombs--;
+    emit("bomb", { x: player.x, y: player.y });
     player.invuln = Math.max(player.invuln, 1.4);
     ebullets = [];
     G.shake = 14; G.flash = 0.45; G.flashColor = "255,245,200";
@@ -473,22 +481,25 @@
     return true;
   }
 
-  function damageEnemy(e, dmg) {
+  function damageEnemy(e, dmg, hx, hy) {
     if (!e || e.dead || dmg <= 0) return;
     if (e.type === "boss" && e.entering) dmg *= 0.2;
     if (e.type === "boss" && e.phaseArmorT > 0) dmg *= 0.25;
     e.hp -= dmg;
     e.flash = 0.08;
+    emit("hit", { e, x: hx ?? e.x, y: hy ?? (e.y + e.r * 0.5), dmg, boss: e.type === "boss" });
     AudioSys.hit(e.type === "boss" || e.type === "warden", G.combo);
 
     if (e.type === "boss" && !e.isMini) {
       const frac = e.hp / e.maxhp;
       if (e.rage === 0 && frac <= 0.666 && e.hp > 0) {
         e.rage = 1; e.phaseArmorT = 0.8; e.barkText = "第二階段解放！"; e.barkT = 2.6;
+        emit("phase", { e, x: e.x, y: e.y, r: e.r });
         AudioSys.barBreak();
         texts.push({ x: e.x, y: e.y - 32 * sc, text: "PHASE BREAK!", comic: true, life: 1.0, max: 1.0, color: "#ff7854", vy: -24 });
       } else if (e.rage === 1 && frac <= 0.333 && e.hp > 0) {
         e.rage = 2; e.phaseArmorT = 0.9; e.barkText = "最終狂暴模式！！"; e.barkT = 2.8;
+        emit("phase", { e, x: e.x, y: e.y, r: e.r });
         AudioSys.barBreak();
         texts.push({ x: e.x, y: e.y - 32 * sc, text: "FINAL RAGE!", comic: true, life: 1.0, max: 1.0, color: "#ff3d6e", vy: -24 });
       }
@@ -500,8 +511,9 @@
         onBossDefeat(e);
       } else {
         G.combo++; G.comboT = 2.6; G.killsWave++;
+        emit("kill", { e, x: e.x, y: e.y, r: e.r, large: e.large, color: e.color, combo: G.combo });
         Meta.incStat("kills", 1);
-        G.score += Math.round(e.score * (1 + Math.min(3, G.combo * 0.08)));
+        G.score += Math.round((e.score || 120) * (1 + Math.min(3, G.combo * 0.08)));
         gainXp(e.large ? 34 : 18);
         G.partnerCharge = Math.min(1, G.partnerCharge + (e.large ? 0.08 : 0.035));
         explode(e.x, e.y, e.color, e.large ? 22 : 12, e.r * 1.9);
@@ -519,6 +531,7 @@
   }
 
   function onBossDefeat(e) {
+    emit("bossDie", { e, x: e.x, y: e.y, r: e.r, mini: e.isMini });
     G.bossNum++;
     Meta.incStat("bosses", 1);
     G.score += 3500;
@@ -545,6 +558,7 @@
   function hitPlayer() {
     if (!player || player.invuln > 0) return;
     if (player.shield > 0) {
+      emit("shield", { x: player.x, y: player.y });
       player.shield--;
       player.invuln = 1.3 + (player.plugins.armor || 0) * 0.3;
       explode(player.x, player.y, "#7fe4ff", 14, 34 * sc);
@@ -553,6 +567,7 @@
       return;
     }
     G.hitsTaken++;
+    emit("hurt", { x: player.x, y: player.y });
     player.lives--;
     player.invuln = 1.8 + (player.plugins.armor || 0) * 0.35;
     G.shake = 14; G.flash = 0.4; G.flashColor = "220,50,50";
@@ -564,11 +579,13 @@
   }
 
   function finishRun(cleared) {
-    if (G.score > Meta.highScore) Meta.highScore = G.score;
-    const bonusPts = Math.round(G.score / 28) + (cleared ? 350 : 60) + G.pinks * 8;
-    const starsEarned = Math.max(2, Math.floor(G.score / 2200) + (cleared ? 8 : 0));
-    Meta.points += bonusPts;
-    Meta.stars += starsEarned;
+    const safeScore = Number.isFinite(G.score) ? G.score : 0;
+    G.score = safeScore;
+    if (safeScore > Meta.highScore) Meta.highScore = safeScore;
+    const bonusPts = Math.round(safeScore / 28) + (cleared ? 350 : 60) + G.pinks * 8;
+    const starsEarned = Math.max(2, Math.floor(safeScore / 2200) + (cleared ? 8 : 0));
+    Meta.points = (Number.isFinite(Meta.points) ? Meta.points : 0) + bonusPts;
+    Meta.stars = (Number.isFinite(Meta.stars) ? Meta.stars : 0) + starsEarned;
     Meta.maxStat("maxWave", G.wave);
     let stageStars = 0;
     let criteria = null;
@@ -624,6 +641,7 @@
         }
       }
       AudioSys.shoot();
+      emit("shot", { x: player.x, y: player.y - 30 * sc, ways });
     }
   }
 
@@ -977,7 +995,7 @@
       for (const e of enemies) {
         if (e.dead || (b.hits && b.hits.has(e))) continue;
         if (Math.hypot(b.x - e.x, b.y - e.y) <= b.r + e.r * 1.1) {
-          damageEnemy(e, b.dmg);
+          damageEnemy(e, b.dmg, b.x, b.y);
           if (b.firework) {
             b.firework = false;
             for (const ot of enemies) if (ot !== e && !ot.dead && Math.hypot(ot.x - b.x, ot.y - b.y) <= 58 * sc + ot.r) damageEnemy(ot, b.dmg * 0.6);
@@ -1034,7 +1052,7 @@
     }
   }
 
-  function renderWorld(ctx) {
+  function renderWorld(ctx, overlayOnly = false) {
     // Drops & Crates
     for (const d of drops) {
       ctx.save(); ctx.translate(d.x, d.y);
@@ -1107,11 +1125,13 @@
         ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(player.x, player.y); ctx.stroke();
         ctx.restore();
       }
-      ctx.save(); ctx.translate(e.x, e.y);
-      drawAircraft3D(ctx, e.type === "boss" ? "bosses" : "enemies", e.index, sz, sz, {
-        facingUp: false, bank: e.bank, flash: e.flash, scale: sc, time: G.time, glintPhase: e.index * 0.5, fallbackColor: e.color,
-      });
-      ctx.restore();
+      if (!overlayOnly) {
+        ctx.save(); ctx.translate(e.x, e.y);
+        drawAircraft3D(ctx, e.type === "boss" ? "bosses" : "enemies", e.index, sz, sz, {
+          facingUp: false, bank: e.bank, flash: e.flash, scale: sc, time: G.time, glintPhase: e.index * 0.5, fallbackColor: e.color,
+        });
+        ctx.restore();
+      }
       if (e.type !== "boss" && e.large && e.hp < e.maxhp) {
         const bw = e.r * 2.2;
         ctx.fillStyle = PAL.INK; ctx.fillRect(e.x - bw / 2 - 1, e.y - e.r * 1.65 - 1, bw + 2, 5 * sc + 2);
@@ -1129,7 +1149,7 @@
     }
 
     // Particles
-    for (const p of particles) {
+    for (const p of (overlayOnly ? [] : particles)) {
       const rem = clamp(p.life / p.max, 0, 1), age = 1 - rem;
       ctx.save(); ctx.globalAlpha = Math.min(1, rem * 2.4);
       if (p.fx === "puff") {
@@ -1148,14 +1168,14 @@
     }
 
     // Player Bullets & Enemy Bullets
-    for (const b of bullets) {
+    for (const b of (overlayOnly ? [] : bullets)) {
       ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vx, -b.vy));
       ctx.fillStyle = b.tint || "#ffd34d"; ctx.strokeStyle = PAL.INK; ctx.lineWidth = 1.6 * sc;
       ctx.beginPath(); ctx.moveTo(0, -b.r * 2); ctx.lineTo(b.r * 0.9, b.r * 1.1); ctx.lineTo(-b.r * 0.9, b.r * 1.1); ctx.closePath();
       ctx.fill(); ctx.stroke();
       ctx.restore();
     }
-    for (const b of ebullets) {
+    for (const b of (overlayOnly ? [] : ebullets)) {
       ctx.save(); ctx.translate(b.x, b.y);
       if (b.pinkStar) {
         ctx.strokeStyle = "rgba(255, 130, 196, 0.85)"; ctx.lineWidth = 1.8 * sc;
@@ -1208,6 +1228,7 @@
       }
       const blink = player.invuln > 0 && Math.floor(player.invuln * 12) % 2 === 0;
       if (!blink) {
+        if (!overlayOnly) {
         // Wingmen flanking
         for (let slot = 1; slot <= player.wings; slot++) {
           for (const s of [-1, 1]) {
@@ -1233,6 +1254,7 @@
           facingUp: true, bank: player.bank, scale: sc, time: G.time, skinTint: Meta.skinDef().tint, fallbackColor: pf.color,
         });
         ctx.restore();
+        }
         // Shield halo & overhead indicator
         if (player.shield > 0) {
           ctx.strokeStyle = "rgba(127, 228, 255, 0.75)"; ctx.lineWidth = (2 + player.shield * 0.6) * sc;
@@ -1261,7 +1283,7 @@
   }
 
   window.CA_COMBAT = {
-    G, WHEEL_PRIZES, get W() { return W; }, get H() { return H; }, get sc() { return sc; },
+    G, WHEEL_PRIZES, events, get W() { return W; }, get H() { return H; }, get sc() { return sc; },
     get player() { return player; }, get bullets() { return bullets; }, get ebullets() { return ebullets; },
     get enemies() { return enemies; }, get crates() { return crates; }, get drops() { return drops; },
     setViewport, startRun, startWave, spawnBoss, shootEnemyBullet, gainXp, openDraft, pickDraft, rerollDraft,

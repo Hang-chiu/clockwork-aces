@@ -1,11 +1,14 @@
-const CACHE = "clockwork-aces-v1";
+const CACHE = "clockwork-aces-v2";
 const ASSETS = [
   "index.html",
   "manifest.webmanifest",
+  "vendor/pixi.min.js",
+  "vendor/pixi-filters.js",
   "src/data.js",
   "src/audio.js",
   "src/art.js",
   "src/combat.js",
+  "src/pixi_stage.js",
   "src/ui.js",
   "src/main.js",
   "art/pilots.png",

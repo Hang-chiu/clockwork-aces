@@ -4,10 +4,13 @@
   const { drawSkyBackdrop } = window.CA_ART;
   const { CHAPTERS } = window.CA_DATA;
   const C = window.CA_COMBAT;
+  const PX = window.CA_PIXI || null;
   const UI = window.CA_UI;
 
   const canvas = document.getElementById("game");
-  const ctx = canvas.getContext("2d", { alpha: false });
+  const ctx = canvas.getContext("2d", { alpha: true });
+  const pixiCanvas = typeof document !== "undefined" ? document.getElementById("pixi-world") : null;
+  if (PX && pixiCanvas) PX.init(pixiCanvas);
   const keys = Object.create(null);
   const pointers = new Map();
   let lastDrag = null;
@@ -23,6 +26,7 @@
     canvas.style.height = H + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     C.setViewport(W, H);
+    if (PX) PX.resize(W, H, C.sc);
     UI.layoutButtons(W, H, C.sc);
   }
 
@@ -31,34 +35,49 @@
     const G = C.G;
     UI.updateUiFx(d);
 
-    // Sync BGM scene ducking (Lobby=0.65, Combat=1.0, Pause/Results=0.32, Intro=0.45)
     const vol = G.state === "playing" ? 1.0 : (G.state === "paused" || G.state === "results" || G.state === "levelup" || G.state === "wheel") ? 0.32 : G.state === "intro" ? 0.42 : 0.65;
     AudioSys.syncScene(vol);
+
+    const slow = PX && PX.cam ? PX.cam.slowMo : 1;
+    const playDt = d * (G.state === "playing" ? slow : 1);
 
     if (G.state === "intro") {
       G.introT += d;
       if (G.introT >= 4.2) G.state = "menu";
     } else if (G.state === "playing") {
-      C.updatePlaying(d, keys, pointers);
+      C.updatePlaying(playDt, keys, pointers);
     } else if (G.state === "wheel") {
       C.updateWheel(d);
     } else if (G.state === "cutscene" && G.cutscene) {
       G.cutscene.t += d;
     }
+
+    if (PX) PX.updateAndRender(d, playDt);
   }
 
   function renderFrame() {
     const G = C.G;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
     if (["playing", "paused", "levelup", "wheel"].includes(G.state)) {
-      const shx = G.shake > 0 ? (Math.random() - 0.5) * G.shake : 0;
-      const shy = G.shake > 0 ? (Math.random() - 0.5) * G.shake : 0;
+      const cam = PX ? PX.cam : null;
+      const shx = cam ? cam.shakeX : (G.shake > 0 ? (Math.random() - 0.5) * G.shake : 0);
+      const shy = cam ? cam.shakeY : (G.shake > 0 ? (Math.random() - 0.5) * G.shake : 0);
+      const zoom = cam ? cam.zoom : 1;
+      const px = W * (cam ? cam.fx : 0.5), py = H * (cam ? cam.fy : 0.5);
       ctx.save();
-      ctx.translate(shx, shy);
-      const ch = CHAPTERS[(G.chapterId || 1) - 1] || CHAPTERS[0];
-      drawSkyBackdrop(ctx, W, H, G.time, G.skyY, ch.bg);
-      C.renderWorld(ctx);
+      ctx.translate(px + shx, py + shy);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-px, -py);
+      if (PX && PX.active) {
+        C.renderWorld(ctx, true);
+      } else {
+        const ch = CHAPTERS[(G.chapterId || 1) - 1] || CHAPTERS[0];
+        drawSkyBackdrop(ctx, W, H, G.time, G.skyY, ch.bg);
+        C.renderWorld(ctx, false);
+      }
+      if (PX) PX.render2DOverlays(ctx);
       ctx.restore();
       if (G.flash > 0) {
         ctx.fillStyle = "rgba(" + G.flashColor + "," + Math.min(0.65, G.flash) + ")";
@@ -142,7 +161,7 @@
 
   if (typeof window !== "undefined") {
     window.__ca = {
-      DATA: window.CA_DATA, AUDIO: AudioSys, ART: window.CA_ART, COMBAT: C, UI,
+      DATA: window.CA_DATA, AUDIO: AudioSys, ART: window.CA_ART, COMBAT: C, PIXI: PX, UI,
       updateFrame, renderFrame, onDown, onMove, onUp, resize,
     };
   }

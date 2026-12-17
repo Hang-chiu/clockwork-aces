@@ -228,7 +228,10 @@
     toastQueue: [],
 
     save() {
-      store.set("points", this.points);
+      if (!Number.isFinite(this.points)) this.points = 0;
+      if (!Number.isFinite(this.stars)) this.stars = 0;
+      if (!Number.isFinite(this.highScore)) this.highScore = 0;
+      store.set("points", Math.round(this.points));
       store.set("stars", this.stars);
       store.set("high", this.highScore);
       store.set("pilot", this.selectedPilot);

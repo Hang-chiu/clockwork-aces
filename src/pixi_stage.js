@@ -1,0 +1,1008 @@
+(() => {
+  "use strict";
+  const { PAL, CHAPTERS, Meta } = window.CA_DATA;
+  const { imgs, ready } = window.CA_ART;
+  const C = window.CA_COMBAT;
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  function hexNum(css, fallback = 0xffd34d) {
+    if (!css || typeof css !== "string") return fallback;
+    const h = css.trim().replace("#", "");
+    const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h.slice(0, 6), 16);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  // Camera + Hit-Feel + Slow-Mo state shared with main.js
+  const cam = {
+    zoom: 1,
+    targetZoom: 1,
+    fx: 0.5,
+    fy: 0.5,
+    targetFx: 0.5,
+    targetFy: 0.5,
+    shake: 0,
+    shakeX: 0,
+    shakeY: 0,
+    slowMo: 1,
+    slowT: 0,
+    bossIntroT: 0,
+  };
+
+  // Floating comic damage numbers & screen-space bar-shatter shards (rendered crisp on 2D overlay canvas)
+  const dmgNums = [];
+  const barShards = [];
+  const chainBooms = [];
+
+  let app = null;
+  let active = false;
+  let W = 430, H = 860, sc = 1;
+
+  // Scene hierarchy
+  let root = null;
+  let bgLayer = null;
+  let shadowLayer = null;
+  let trailLayer = null;
+  let actorLayer = null;
+  let bulletLayer = null;
+  let vfxLayer = null;
+  let fgCloudLayer = null;
+
+  // Procedural multi-frame texture atlases (generated cleanly once)
+  const fxTex = {
+    boomFrames: [],
+    sparkFrames: [],
+    gearTex: null,
+    cloudTex: null,
+    wispTex: null,
+    islandTex: null,
+    glowDot: null,
+    bulletTex: null,
+    ebulletTex: null,
+    heartTex: null,
+    starTex: null,
+    ringTex: null,
+  };
+
+  const cellTexCache = { pilots: [], enemies: [], bosses: [] };
+  let skyTex = null;
+  let skySpriteA = null, skySpriteB = null;
+  const bgIslands = [];
+  const bgGears = [];
+  const midClouds = [];
+  const fgWisps = [];
+
+  const enemyRigs = new Map();
+  let playerRig = null;
+  let partnerRig = null;
+  const wingRigs = [];
+  const bulletPool = [];
+  const ebulletPool = [];
+  const vfxSprites = [];
+  const debrisList = [];
+  const ghostList = [];
+  let flashFilter = null;
+  let bossGlowFilter = null;
+  let afterimageCd = 0;
+
+  function makeCanvasTex(w, h, drawFn) {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    drawFn(g, w, h);
+    return PIXI.Texture.from(c);
+  }
+
+  function buildProceduralTextures() {
+    // 1. 8-frame 1930s Cuphead-style Cartoon Explosion
+    fxTex.boomFrames = [];
+    for (let f = 0; f < 8; f++) {
+      const p = f / 7;
+      fxTex.boomFrames.push(makeCanvasTex(160, 160, (g, w, h) => {
+        const cx = w / 2, cy = h / 2;
+        g.save();
+        g.translate(cx, cy);
+        if (f <= 2) {
+          const pts = 12;
+          const outer = 32 + f * 20;
+          const inner = outer * 0.52;
+          g.fillStyle = f === 0 ? "#fffef0" : f === 1 ? "#ffe066" : "#ff8744";
+          g.strokeStyle = "#1b110c";
+          g.lineWidth = 4;
+          g.beginPath();
+          for (let i = 0; i < pts * 2; i++) {
+            const a = (i / (pts * 2)) * TAU + f * 0.2;
+            const r = i % 2 === 0 ? outer : inner;
+            if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+            else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          }
+          g.closePath(); g.fill(); g.stroke();
+          g.fillStyle = "#ffffff";
+          g.beginPath(); g.arc(0, 0, outer * 0.42, 0, TAU); g.fill();
+        }
+        if (f >= 2) {
+          const puffs = 7;
+          const dist = 16 + (p - 0.2) * 46;
+          const puffR = Math.max(4, (1 - p * 0.72) * 26);
+          g.globalAlpha = clamp(1.2 - p * 1.05, 0, 1);
+          for (let i = 0; i < puffs; i++) {
+            const a = (i / puffs) * TAU + 0.35;
+            const px = Math.cos(a) * dist, py = Math.sin(a) * dist;
+            g.fillStyle = f <= 4 ? "#f7d486" : "#efe2c6";
+            g.strokeStyle = "#1b110c";
+            g.lineWidth = 3;
+            g.beginPath(); g.arc(px, py, puffR, 0, TAU); g.fill(); g.stroke();
+          }
+          if (f <= 4) {
+            g.fillStyle = "#ff7844";
+            g.beginPath(); g.arc(0, 0, Math.max(4, (0.75 - p) * 38), 0, TAU); g.fill();
+          }
+        }
+        g.restore();
+      }));
+    }
+
+    // 2. 5-frame Impact Hit Spark Starburst
+    fxTex.sparkFrames = [];
+    for (let f = 0; f < 5; f++) {
+      const p = f / 4;
+      fxTex.sparkFrames.push(makeCanvasTex(96, 96, (g, w, h) => {
+        g.save(); g.translate(w / 2, h / 2);
+        g.globalAlpha = 1 - p * 0.82;
+        const rOut = 14 + p * 30;
+        const rIn = rOut * (0.35 + p * 0.25);
+        g.fillStyle = f < 2 ? "#ffffff" : "#ffe066";
+        g.strokeStyle = "#1b110c"; g.lineWidth = 2.5;
+        g.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU + f * 0.28;
+          const r = i % 2 === 0 ? rOut : rIn;
+          if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        g.closePath(); g.fill(); g.stroke();
+        g.restore();
+      }));
+    }
+
+    // 3. Brass Clockwork Gear
+    fxTex.gearTex = makeCanvasTex(96, 96, (g, w, h) => {
+      g.save(); g.translate(w / 2, h / 2);
+      const teeth = 10;
+      g.fillStyle = "#d9a441"; g.strokeStyle = "#1b110c"; g.lineWidth = 3.5;
+      g.beginPath();
+      for (let i = 0; i < teeth * 2; i++) {
+        const a = (i / (teeth * 2)) * TAU;
+        const r = i % 2 === 0 ? 41 : 32;
+        if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = "#a37024";
+      g.beginPath(); g.arc(0, 0, 22, 0, TAU); g.fill(); g.stroke();
+      g.globalCompositeOperation = "destination-out";
+      g.beginPath(); g.arc(0, 0, 11, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 4. Fluffy 1930s Cartoon Cloud Bank
+    fxTex.cloudTex = makeCanvasTex(220, 110, (g) => {
+      g.fillStyle = "#f9eed4";
+      g.strokeStyle = "rgba(42, 30, 22, 0.35)";
+      g.lineWidth = 3;
+      const blobs = [[62, 62, 34], [104, 48, 42], [148, 58, 34], [84, 70, 30], [130, 70, 30]];
+      g.beginPath();
+      for (const [bx, by, br] of blobs) { g.moveTo(bx + br, by); g.arc(bx, by, br, 0, TAU); }
+      g.fill();
+      g.fillStyle = "rgba(255, 253, 245, 0.65)";
+      g.beginPath(); g.arc(102, 40, 28, 0, TAU); g.fill();
+    });
+
+    // 5. Fast Foreground Speed Cloud Wisp
+    fxTex.wispTex = makeCanvasTex(180, 70, (g) => {
+      const gr = g.createRadialGradient(90, 35, 6, 90, 35, 84);
+      gr.addColorStop(0, "rgba(255, 250, 236, 0.42)");
+      gr.addColorStop(1, "rgba(255, 250, 236, 0)");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 180, 70);
+    });
+
+    // 6. Distant Floating Clockwork Island Silhouette
+    fxTex.islandTex = makeCanvasTex(220, 140, (g) => {
+      g.save();
+      g.fillStyle = "#5a4b44"; g.strokeStyle = "rgba(27,17,12,0.45)"; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(28, 62); g.lineTo(192, 62); g.lineTo(148, 126); g.lineTo(108, 114); g.lineTo(74, 132); g.closePath();
+      g.fill(); g.stroke();
+      g.fillStyle = "#6c9c6b";
+      g.beginPath(); g.ellipse(110, 62, 86, 22, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = "#8a7a68";
+      g.fillRect(94, 24, 32, 34);
+      g.fillStyle = "#c95b42";
+      g.beginPath(); g.moveTo(88, 26); g.lineTo(110, 4); g.lineTo(132, 26); g.closePath(); g.fill();
+      g.restore();
+    });
+
+    // 7. Soft Radial Glow Dot
+    fxTex.glowDot = makeCanvasTex(64, 64, (g) => {
+      const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+      gr.addColorStop(0, "rgba(255, 255, 255, 1)");
+      gr.addColorStop(0.35, "rgba(255, 240, 190, 0.65)");
+      gr.addColorStop(1, "rgba(255, 200, 100, 0)");
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    });
+
+    // 8. Crisp Player Dart Bullet
+    fxTex.bulletTex = makeCanvasTex(28, 52, (g) => {
+      g.save(); g.translate(14, 26);
+      g.fillStyle = "#ffffff"; g.strokeStyle = "#1b110c"; g.lineWidth = 2.6;
+      g.beginPath(); g.moveTo(0, -22); g.lineTo(9, 14); g.lineTo(0, 9); g.lineTo(-9, 14); g.closePath();
+      g.fill(); g.stroke();
+      g.fillStyle = "#fffef5";
+      g.beginPath(); g.ellipse(0, -4, 3.5, 11, 0, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 9. Enemy Glossy Cartoon Orb Bullet
+    fxTex.ebulletTex = makeCanvasTex(36, 36, (g) => {
+      g.save(); g.translate(18, 18);
+      g.fillStyle = "#ffffff"; g.strokeStyle = "#1b110c"; g.lineWidth = 3;
+      g.beginPath(); g.arc(0, 0, 13, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = "rgba(255,255,255,0.9)";
+      g.beginPath(); g.arc(-4, -4.5, 4, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 10. Heart-Pink Special Bullet
+    fxTex.heartTex = makeCanvasTex(44, 44, (g) => {
+      g.save(); g.translate(22, 22);
+      g.strokeStyle = "rgba(255, 211, 77, 0.9)"; g.lineWidth = 2.5;
+      g.beginPath(); g.arc(0, 0, 19, 0, TAU); g.stroke();
+      g.fillStyle = "#ff4fa3"; g.strokeStyle = "#1b110c"; g.lineWidth = 2.6;
+      g.beginPath();
+      g.moveTo(0, 13);
+      g.bezierCurveTo(16, 2, 15, -14, 0, -4);
+      g.bezierCurveTo(-15, -14, -16, 2, 0, 13);
+      g.closePath(); g.fill(); g.stroke();
+      g.restore();
+    });
+
+    // 11. Pink Star Special Bullet
+    fxTex.starTex = makeCanvasTex(44, 44, (g) => {
+      g.save(); g.translate(22, 22);
+      g.strokeStyle = "rgba(255, 130, 196, 0.9)"; g.lineWidth = 2.2;
+      g.beginPath(); g.arc(0, 0, 18, 0, TAU); g.stroke();
+      g.fillStyle = "#ff5ca8"; g.strokeStyle = "#1b110c"; g.lineWidth = 2.4;
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * TAU - Math.PI / 2, r = i % 2 ? 7 : 15;
+        if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r); else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      g.closePath(); g.fill(); g.stroke();
+      g.restore();
+    });
+
+    // 12. Shockwave Ring Texture
+    fxTex.ringTex = makeCanvasTex(160, 160, (g) => {
+      g.save(); g.translate(80, 80);
+      g.strokeStyle = "#ffffff"; g.lineWidth = 10;
+      g.beginPath(); g.arc(0, 0, 68, 0, TAU); g.stroke();
+      g.strokeStyle = "#ffe066"; g.lineWidth = 4;
+      g.beginPath(); g.arc(0, 0, 56, 0, TAU); g.stroke();
+      g.restore();
+    });
+  }
+
+  function getCellTexture(key, index) {
+    if (!ready(key)) return PIXI.Texture.WHITE;
+    const arr = cellTexCache[key];
+    const idx = ((index % 6) + 6) % 6;
+    if (arr[idx]) return arr[idx];
+    const im = imgs[key];
+    const base = PIXI.BaseTexture.from(im);
+    const cw = Math.floor((im.naturalWidth || im.width) / 3);
+    const ch = Math.floor((im.naturalHeight || im.height) / 2);
+    for (let i = 0; i < 6; i++) {
+      const col = i % 3, row = Math.floor(i / 3) % 2;
+      arr[i] = new PIXI.Texture(base, new PIXI.Rectangle(col * cw, row * ch, cw, ch));
+    }
+    return arr[idx] || PIXI.Texture.WHITE;
+  }
+
+  // Multi-Part Animated Aircraft Rig
+  function makeAircraftRig(key, index, size, opts = {}) {
+    const facingUp = Boolean(opts.facingUp);
+    const isBoss = Boolean(opts.isBoss);
+    const c = new PIXI.Container();
+    c.sortableChildren = false;
+
+    const shadow = new PIXI.Sprite(getCellTexture(key, index));
+    shadow.anchor.set(0.5);
+    shadow.tint = 0x160e0a;
+    shadow.alpha = 0.28;
+    shadowLayer.addChild(shadow);
+
+    let gearL = null, gearR = null, rageHalo = null;
+    if (isBoss) {
+      rageHalo = new PIXI.Sprite(fxTex.glowDot);
+      rageHalo.anchor.set(0.5);
+      rageHalo.blendMode = PIXI.BLEND_MODES.ADD;
+      rageHalo.alpha = 0.22;
+      rageHalo.tint = 0xff7844;
+      c.addChild(rageHalo);
+
+      gearL = new PIXI.Sprite(fxTex.gearTex);
+      gearR = new PIXI.Sprite(fxTex.gearTex);
+      gearL.anchor.set(0.5); gearR.anchor.set(0.5);
+      gearL.position.set(-size * 0.34, -size * 0.14);
+      gearR.position.set(size * 0.34, -size * 0.14);
+      gearL.scale.set(size / 170); gearR.scale.set(size / 195);
+      c.addChild(gearL, gearR);
+    }
+
+    const exhaust = new PIXI.Sprite(fxTex.glowDot);
+    exhaust.anchor.set(0.5, facingUp ? 0.15 : 0.85);
+    exhaust.blendMode = PIXI.BLEND_MODES.ADD;
+    exhaust.tint = facingUp ? 0xffc857 : 0xff6242;
+    exhaust.position.set(0, (facingUp ? 1 : -1) * size * 0.34);
+    c.addChild(exhaust);
+
+    const wingG = new PIXI.Graphics();
+    c.addChild(wingG);
+
+    const body = new PIXI.Sprite(getCellTexture(key, index));
+    body.anchor.set(0.5);
+    body.width = size; body.height = size;
+    c.addChild(body);
+
+    const prop = new PIXI.Graphics();
+    prop.position.set(0, (facingUp ? -1 : 1) * size * 0.39);
+    c.addChild(prop);
+
+    actorLayer.addChild(c);
+    return {
+      c, shadow, body, exhaust, wingG, prop, gearL, gearR, rageHalo,
+      key, index, size, facingUp, isBoss,
+      squash: 0, recoilY: 0, phase: Math.random() * TAU,
+    };
+  }
+
+  function updateAircraftRig(rig, x, y, opts, dt, time) {
+    const { bank = 0, flash = 0, skinTint = null, rage = 0, scaleMul = 1, key, index } = opts;
+    if (key && (rig.key !== key || rig.index !== index)) {
+      rig.key = key; rig.index = index;
+      const tx = getCellTexture(key, index);
+      rig.body.texture = tx;
+      rig.shadow.texture = tx;
+    } else if (rig.body.texture === PIXI.Texture.WHITE && ready(rig.key)) {
+      const tx = getCellTexture(rig.key, rig.index);
+      rig.body.texture = tx;
+      rig.shadow.texture = tx;
+    }
+
+    rig.squash = Math.max(0, rig.squash - dt * 6.5);
+    rig.recoilY *= Math.exp(-16 * dt);
+
+    const sx = (1 + rig.squash * 0.24 - Math.abs(bank) * 0.14) * scaleMul;
+    const sy = (1 - rig.squash * 0.20) * scaleMul;
+    const rot = (rig.facingUp ? 1 : -1) * bank * 0.52 + Math.sin(time * 3.5 + rig.phase) * 0.025;
+
+    rig.c.position.set(x, y + rig.recoilY);
+    rig.c.rotation = rot;
+    rig.c.scale.set(sx, sy);
+
+    rig.shadow.position.set(x + 12 * sc, y + 22 * sc);
+    rig.shadow.rotation = rot;
+    rig.shadow.width = rig.size * 0.72 * sx;
+    rig.shadow.height = rig.size * 0.72 * sy;
+
+    if (flash > 0) {
+      rig.body.filters = [flashFilter];
+      rig.body.tint = 0xffffff;
+    } else {
+      rig.body.filters = null;
+      rig.body.tint = skinTint ? hexNum(skinTint, 0xffffff) : 0xffffff;
+    }
+
+    const flicker = 0.78 + Math.sin(time * 48 + rig.phase) * 0.26;
+    rig.exhaust.scale.set((rig.size / 145) * 0.75 * flicker, (rig.size / 110) * 1.15 * flicker);
+    rig.exhaust.alpha = 0.62 + Math.sin(time * 35 + rig.phase) * 0.2;
+
+    rig.wingG.clear();
+    const wingFlex = Math.sin(time * 14 + rig.phase) * 2.5 * sc;
+    const wy = (rig.facingUp ? 0.04 : -0.04) * rig.size + wingFlex;
+    rig.wingG.lineStyle(2 * sc, rig.facingUp ? 0xfff8dc : 0xffcc88, 0.45);
+    rig.wingG.moveTo(-rig.size * 0.42, wy);
+    rig.wingG.lineTo(-rig.size * 0.42, wy + (rig.facingUp ? 12 : -12) * sc);
+    rig.wingG.moveTo(rig.size * 0.42, wy);
+    rig.wingG.lineTo(rig.size * 0.42, wy + (rig.facingUp ? 12 : -12) * sc);
+
+    rig.prop.clear();
+    const pw = rig.size * 0.24;
+    const bl = Math.abs(Math.sin(time * 52 + rig.phase));
+    rig.prop.beginFill(0xfbf0d2, 0.32);
+    rig.prop.drawEllipse(0, 0, pw, pw * 0.22);
+    rig.prop.endFill();
+    rig.prop.lineStyle(Math.max(1.6, rig.size * 0.025), 0x1b110c, 0.72);
+    rig.prop.moveTo(-pw * bl, 0);
+    rig.prop.lineTo(pw * bl, 0);
+    rig.prop.beginFill(0xf7c948, 1);
+    rig.prop.lineStyle(1.4, 0x1b110c, 1);
+    rig.prop.drawCircle(0, 0, Math.max(2.5, rig.size * 0.042));
+    rig.prop.endFill();
+
+    if (rig.isBoss && rig.gearL && rig.gearR) {
+      const gSpd = 1.4 + rage * 1.4;
+      rig.gearL.rotation += gSpd * dt;
+      rig.gearR.rotation -= gSpd * 1.25 * dt;
+      if (rig.rageHalo) {
+        const hs = (rig.size / 36) * (1 + rage * 0.22 + Math.sin(time * 8) * 0.08);
+        rig.rageHalo.scale.set(hs);
+        rig.rageHalo.alpha = 0.18 + rage * 0.18;
+        rig.rageHalo.tint = rage >= 2 ? 0xff3d6e : rage === 1 ? 0xff9b38 : 0xffd34d;
+      }
+      rig.c.filters = rage >= 2 && bossGlowFilter ? [bossGlowFilter] : null;
+    }
+  }
+
+  function destroyRig(rig) {
+    if (!rig) return;
+    if (rig.c.parent) rig.c.parent.removeChild(rig.c);
+    if (rig.shadow.parent) rig.shadow.parent.removeChild(rig.shadow);
+    rig.c.destroy({ children: true });
+    rig.shadow.destroy();
+  }
+
+  function spawnAnimatedVfx(frames, x, y, scale, fps, tint = 0xffffff, additive = false) {
+    if (!active || vfxSprites.length > 140) return;
+    const sp = new PIXI.Sprite(frames[0]);
+    sp.anchor.set(0.5);
+    sp.position.set(x, y);
+    sp.scale.set(scale);
+    sp.rotation = rand(0, TAU);
+    sp.tint = tint;
+    if (additive) sp.blendMode = PIXI.BLEND_MODES.ADD;
+    vfxLayer.addChild(sp);
+    vfxSprites.push({ sp, frames, t: 0, fps, scale0: scale });
+  }
+
+  function spawnShockwave(x, y, maxScale, color = 0xffe066, dur = 0.42) {
+    if (!active || vfxSprites.length > 140) return;
+    const sp = new PIXI.Sprite(fxTex.ringTex);
+    sp.anchor.set(0.5);
+    sp.position.set(x, y);
+    sp.tint = color;
+    sp.blendMode = PIXI.BLEND_MODES.ADD;
+    sp.scale.set(0.15);
+    vfxLayer.addChild(sp);
+    vfxSprites.push({ sp, shock: true, t: 0, dur, maxScale });
+  }
+
+  function spawnDebris(x, y, count, colorHex, withGears = false) {
+    if (!active) return;
+    for (let i = 0; i < count && debrisList.length < 180; i++) {
+      const isGear = withGears && i < 3;
+      const sp = new PIXI.Sprite(isGear ? fxTex.gearTex : fxTex.glowDot);
+      sp.anchor.set(0.5);
+      sp.position.set(x, y);
+      const a = rand(0, TAU);
+      const spd = isGear ? rand(90, 220) * sc : rand(140, 380) * sc;
+      sp.scale.set(isGear ? rand(0.18, 0.34) * sc : rand(0.16, 0.32) * sc);
+      if (!isGear) {
+        sp.tint = i % 2 === 0 ? 0xffe066 : colorHex;
+        sp.blendMode = PIXI.BLEND_MODES.ADD;
+      }
+      vfxLayer.addChild(sp);
+      debrisList.push({
+        sp, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - (isGear ? 80 * sc : 0),
+        rotSpd: rand(-10, 10), grav: isGear ? 380 * sc : 60 * sc,
+        t: 0, dur: isGear ? 0.78 : rand(0.24, 0.46),
+      });
+    }
+  }
+
+  function spawnGhost(x, y, key, index, size, tintHex) {
+    if (!active || ghostList.length > 28) return;
+    const sp = new PIXI.Sprite(getCellTexture(key, index));
+    sp.anchor.set(0.5);
+    sp.position.set(x, y);
+    sp.width = size; sp.height = size;
+    sp.tint = tintHex;
+    sp.alpha = 0.36;
+    sp.blendMode = PIXI.BLEND_MODES.ADD;
+    trailLayer.addChild(sp);
+    ghostList.push({ sp, t: 0, dur: 0.24 });
+  }
+
+  function addDmgNum(x, y, dmg, crit) {
+    if (dmgNums.length > 42) dmgNums.shift();
+    dmgNums.push({
+      x: x + rand(-12, 12) * sc,
+      y: y - 10 * sc,
+      vy: (crit ? -78 : -54) * sc,
+      txt: (crit ? "★" : "") + Math.max(1, Math.round(dmg * 10)),
+      crit: Boolean(crit),
+      t: 0,
+      dur: crit ? 0.72 : 0.52,
+    });
+  }
+
+  function spawnBarShatter() {
+    const bw = Math.min(W - 44 * sc, 420 * sc), bx = (W - bw) / 2, by = 82 * sc;
+    for (let i = 0; i < 16; i++) {
+      barShards.push({
+        x: bx + (i / 15) * bw, y: by,
+        vx: rand(-130, 130) * sc, vy: rand(-180, -40) * sc,
+        rot: rand(0, TAU), vrot: rand(-9, 9),
+        w: rand(10, 18) * sc, h: rand(6, 12) * sc,
+        col: i % 2 ? "#f38b2f" : "#ff4b4b", t: 0, dur: 0.85,
+      });
+    }
+  }
+
+  function consumeEvents() {
+    const evs = C.events;
+    if (!evs || !evs.length) return;
+    const p = C.player;
+    while (evs.length) {
+      const ev = evs.shift();
+      if (ev.t === "hit") {
+        const rig = enemyRigs.get(ev.e);
+        if (rig) {
+          rig.squash = Math.min(1, rig.squash + 0.55);
+          rig.recoilY = -5 * sc;
+        }
+        const crit = Boolean(p && (p.focusT > 0 || p.frenzyT > 0 || C.G.ultActiveT > 0));
+        addDmgNum(ev.x, ev.y, ev.dmg, crit);
+        spawnAnimatedVfx(fxTex.sparkFrames, ev.x, ev.y, (crit ? 0.82 : 0.56) * sc, 24, crit ? 0xffe066 : 0xffffff, true);
+        spawnDebris(ev.x, ev.y, crit ? 5 : 3, 0xffd34d, false);
+        cam.shake = Math.max(cam.shake, ev.boss ? 2.5 : 1.4);
+      } else if (ev.t === "kill") {
+        const col = hexNum(ev.color, 0xff7844);
+        if (ev.large) {
+          C.G.hitStop = Math.max(C.G.hitStop, 0.045);
+          cam.slowMo = 0.48; cam.slowT = 0.18;
+          cam.targetZoom = 1.055; cam.targetFx = clamp(ev.x / W, 0.25, 0.75); cam.targetFy = clamp(ev.y / H, 0.25, 0.75);
+          cam.shake = Math.max(cam.shake, 11);
+          spawnAnimatedVfx(fxTex.boomFrames, ev.x, ev.y, 1.35 * sc, 16);
+          spawnShockwave(ev.x, ev.y, 1.25 * sc, col, 0.38);
+          spawnDebris(ev.x, ev.y, 14, col, true);
+        } else {
+          C.G.hitStop = Math.max(C.G.hitStop, 0.014);
+          cam.shake = Math.max(cam.shake, 4.2);
+          spawnAnimatedVfx(fxTex.boomFrames, ev.x, ev.y, 0.88 * sc, 20);
+          spawnDebris(ev.x, ev.y, 7, col, false);
+        }
+      } else if (ev.t === "phase") {
+        C.G.hitStop = 0.11;
+        cam.slowMo = 0.35; cam.slowT = 0.28;
+        cam.targetZoom = 1.09; cam.targetFx = clamp(ev.x / W, 0.3, 0.7); cam.targetFy = clamp(ev.y / H, 0.2, 0.5);
+        cam.shake = 16;
+        spawnShockwave(ev.x, ev.y, 2.2 * sc, 0xff7844, 0.55);
+        spawnAnimatedVfx(fxTex.boomFrames, ev.x, ev.y, 1.6 * sc, 14);
+        spawnDebris(ev.x, ev.y, 20, 0xff7844, true);
+        spawnBarShatter();
+      } else if (ev.t === "bossEnter") {
+        cam.bossIntroT = 1.35;
+        cam.targetZoom = 1.10; cam.targetFx = 0.5; cam.targetFy = 0.24;
+        cam.shake = Math.max(cam.shake, 8);
+      } else if (ev.t === "bossDie") {
+        cam.slowMo = 0.24; cam.slowT = 0.95;
+        cam.targetZoom = 1.15; cam.targetFx = clamp(ev.x / W, 0.3, 0.7); cam.targetFy = clamp(ev.y / H, 0.2, 0.55);
+        cam.shake = 22;
+        spawnShockwave(ev.x, ev.y, 3.2 * sc, 0xffd34d, 0.72);
+        spawnDebris(ev.x, ev.y, 32, 0xffd34d, true);
+        for (let k = 0; k < 7; k++) {
+          chainBooms.push({
+            x: ev.x + rand(-ev.r * 0.9, ev.r * 0.9),
+            y: ev.y + rand(-ev.r * 0.7, ev.r * 0.7),
+            delay: k * 0.11,
+            scale: rand(1.15, 1.9) * sc,
+          });
+        }
+      } else if (ev.t === "absorb") {
+        spawnAnimatedVfx(fxTex.sparkFrames, ev.x, ev.y, (ev.heart ? 1.15 : 0.72) * sc, 22, ev.heart ? 0xffd34d : 0xff4fa3, true);
+        if (ev.heart || ev.star) spawnShockwave(ev.x, ev.y, 0.95 * sc, 0xff4fa3, 0.30);
+        if (playerRig) playerRig.squash = Math.min(1, playerRig.squash + 0.4);
+      } else if (ev.t === "shot") {
+        if (playerRig) playerRig.recoilY = 2.6 * sc;
+      } else if (ev.t === "ult" || ev.t === "bomb" || ev.t === "switch") {
+        cam.shake = Math.max(cam.shake, 14);
+        cam.targetZoom = 1.07; cam.targetFx = 0.5; cam.targetFy = 0.5;
+        spawnShockwave(ev.x, ev.y, 2.8 * sc, ev.t === "ult" ? 0xff4fa3 : 0xffd34d, 0.55);
+      } else if (ev.t === "hurt" || ev.t === "shield") {
+        cam.shake = Math.max(cam.shake, ev.t === "hurt" ? 16 : 9);
+        spawnShockwave(ev.x, ev.y, 1.4 * sc, ev.t === "hurt" ? 0xff4b4b : 0x7fe4ff, 0.35);
+      }
+    }
+  }
+
+  function buildParallaxBackdrop() {
+    bgLayer.removeChildren();
+    fgCloudLayer.removeChildren();
+    bgIslands.length = 0;
+    bgGears.length = 0;
+    midClouds.length = 0;
+    fgWisps.length = 0;
+
+    skySpriteA = new PIXI.Sprite(PIXI.Texture.WHITE);
+    skySpriteB = new PIXI.Sprite(PIXI.Texture.WHITE);
+    bgLayer.addChild(skySpriteA, skySpriteB);
+
+    for (let i = 0; i < 3; i++) {
+      const sp = new PIXI.Sprite(fxTex.islandTex);
+      sp.anchor.set(0.5);
+      sp.alpha = 0.38;
+      sp.scale.set(rand(0.55, 0.95) * sc);
+      sp.position.set(rand(40, W - 40), (i / 3) * H);
+      bgLayer.addChild(sp);
+      bgIslands.push({ sp, spd: rand(14, 22) });
+    }
+
+    for (let i = 0; i < 3; i++) {
+      const sp = new PIXI.Sprite(fxTex.gearTex);
+      sp.anchor.set(0.5);
+      sp.alpha = 0.14;
+      sp.tint = 0xe8c47a;
+      sp.scale.set(rand(1.3, 2.2) * sc);
+      sp.position.set(i % 2 ? W * 0.85 : W * 0.15, (i / 3) * H + 120);
+      bgLayer.addChild(sp);
+      bgGears.push({ sp, spd: rand(18, 28), rotSpd: (i % 2 ? 1 : -1) * rand(0.18, 0.36) });
+    }
+
+    for (let i = 0; i < 6; i++) {
+      const sp = new PIXI.Sprite(fxTex.cloudTex);
+      sp.anchor.set(0.5);
+      sp.alpha = rand(0.28, 0.46);
+      sp.scale.set(rand(0.65, 1.2) * sc);
+      sp.position.set(rand(-20, W + 20), (i / 6) * H);
+      bgLayer.addChild(sp);
+      midClouds.push({ sp, spd: rand(48, 72) });
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const sp = new PIXI.Sprite(fxTex.wispTex);
+      sp.anchor.set(0.5);
+      sp.alpha = rand(0.18, 0.30);
+      sp.scale.set(rand(1.0, 1.8) * sc);
+      sp.position.set(rand(0, W), (i / 4) * H);
+      fgCloudLayer.addChild(sp);
+      fgWisps.push({ sp, spd: rand(135, 185) });
+    }
+  }
+
+  function init(canvasEl) {
+    if (typeof PIXI === "undefined" || !canvasEl) return false;
+    try {
+      app = new PIXI.Application({
+        view: canvasEl,
+        width: window.innerWidth || 430,
+        height: window.innerHeight || 860,
+        resolution: Math.min(window.devicePixelRatio || 1, 2),
+        autoDensity: true,
+        backgroundColor: 0x1d3d4a,
+        antialias: true,
+        powerPreference: "high-performance",
+      });
+      app.ticker.stop();
+      buildProceduralTextures();
+
+      flashFilter = new PIXI.ColorMatrixFilter();
+      flashFilter.brightness(3.6, false);
+
+      if (PIXI.filters && PIXI.filters.GlowFilter) {
+        bossGlowFilter = new PIXI.filters.GlowFilter({ distance: 14, outerStrength: 2.2, color: 0xff3d6e, quality: 0.35 });
+      }
+
+      root = new PIXI.Container();
+      bgLayer = new PIXI.Container();
+      shadowLayer = new PIXI.Container();
+      trailLayer = new PIXI.Container();
+      actorLayer = new PIXI.Container();
+      bulletLayer = new PIXI.Container();
+      vfxLayer = new PIXI.Container();
+      fgCloudLayer = new PIXI.Container();
+
+      root.addChild(bgLayer, shadowLayer, trailLayer, actorLayer, bulletLayer, vfxLayer, fgCloudLayer);
+      app.stage.addChild(root);
+
+      buildParallaxBackdrop();
+      active = true;
+      return true;
+    } catch (err) {
+      console.warn("PixiJS WebGL unavailable, falling back to 2D Canvas:", err);
+      active = false;
+      return false;
+    }
+  }
+
+  function resize(w, h, scale) {
+    W = w; H = h; sc = scale;
+    if (!active || !app) return;
+    app.renderer.resize(w, h);
+  }
+
+  function updateParallax(realDt, playDt) {
+    if (!active) return;
+    if (!skyTex && ready("skyBg")) {
+      skyTex = PIXI.Texture.from(imgs.skyBg);
+      skySpriteA.texture = skyTex;
+      skySpriteB.texture = skyTex;
+      skySpriteB.visible = true;
+    }
+    const ch = CHAPTERS[(C.G.chapterId || 1) - 1] || CHAPTERS[0];
+    const tintCol = hexNum(ch.bg[1], 0x83b8db);
+    if (skyTex) {
+      const ih = H;
+      const scroll = C.G.skyY * 0.65;
+      const tileIdx = Math.floor(scroll / ih);
+      const frac = ((scroll % ih) + ih) % ih;
+      const pair = [[skySpriteA, tileIdx, frac], [skySpriteB, tileIdx - 1, frac - ih]];
+      for (const [sp, k, y] of pair) {
+        sp.width = W;
+        const flip = ((k % 2) + 2) % 2 === 1;
+        sp.scale.y = (ih / skyTex.height) * (flip ? -1 : 1);
+        sp.position.set(0, flip ? y + ih : y);
+        sp.tint = 0xe8f0f6;
+        sp.alpha = 0.85;
+      }
+    } else {
+      skySpriteA.width = W; skySpriteA.height = H; skySpriteA.tint = tintCol;
+      skySpriteB.visible = false;
+    }
+
+    const mv = playDt;
+    for (const o of bgIslands) {
+      o.sp.y += o.spd * sc * mv;
+      if (o.sp.y > H + 110 * sc) { o.sp.y = -110 * sc; o.sp.x = rand(40 * sc, W - 40 * sc); }
+    }
+    for (const o of bgGears) {
+      o.sp.y += o.spd * sc * mv;
+      o.sp.rotation += o.rotSpd * realDt;
+      if (o.sp.y > H + 140 * sc) { o.sp.y = -140 * sc; }
+    }
+    for (const o of midClouds) {
+      o.sp.y += o.spd * sc * mv;
+      if (o.sp.y > H + 90 * sc) { o.sp.y = -90 * sc; o.sp.x = rand(-20 * sc, W + 20 * sc); }
+    }
+    for (const o of fgWisps) {
+      o.sp.y += o.spd * sc * mv;
+      if (o.sp.y > H + 70 * sc) { o.sp.y = -70 * sc; o.sp.x = rand(0, W); }
+    }
+  }
+
+  function syncPool(pool, count, makeFn) {
+    while (pool.length < count) {
+      const sp = makeFn();
+      bulletLayer.addChild(sp);
+      pool.push(sp);
+    }
+    for (let i = 0; i < pool.length; i++) pool[i].visible = i < count;
+  }
+
+  function updateAndRender(realDt, playDt) {
+    consumeEvents();
+
+    if (cam.slowT > 0) {
+      cam.slowT = Math.max(0, cam.slowT - realDt);
+      if (cam.slowT <= 0) { cam.slowMo = 1; cam.targetZoom = 1; cam.targetFx = 0.5; cam.targetFy = 0.5; }
+    } else if (cam.bossIntroT > 0) {
+      cam.bossIntroT = Math.max(0, cam.bossIntroT - realDt);
+      if (cam.bossIntroT <= 0) { cam.targetZoom = 1; cam.targetFx = 0.5; cam.targetFy = 0.5; }
+    } else {
+      cam.targetZoom = 1;
+      cam.targetFx = 0.5;
+      cam.targetFy = 0.5;
+    }
+
+    cam.zoom += (cam.targetZoom - cam.zoom) * Math.min(1, 7 * realDt);
+    cam.fx += (cam.targetFx - cam.fx) * Math.min(1, 6 * realDt);
+    cam.fy += (cam.targetFy - cam.fy) * Math.min(1, 6 * realDt);
+    cam.shake = Math.max(0, cam.shake - 34 * realDt);
+    const totalShake = Math.max(cam.shake, C.G.shake || 0);
+    cam.shakeX = totalShake > 0.2 ? (Math.random() - 0.5) * totalShake * 1.4 : 0;
+    cam.shakeY = totalShake > 0.2 ? (Math.random() - 0.5) * totalShake * 1.4 : 0;
+
+    for (let i = chainBooms.length - 1; i >= 0; i--) {
+      const cb = chainBooms[i];
+      cb.delay -= realDt;
+      if (cb.delay <= 0) {
+        spawnAnimatedVfx(fxTex.boomFrames, cb.x, cb.y, cb.scale, 15);
+        spawnDebris(cb.x, cb.y, 8, 0xffd34d, true);
+        cam.shake = Math.max(cam.shake, 14);
+        chainBooms.splice(i, 1);
+      }
+    }
+
+    for (let i = dmgNums.length - 1; i >= 0; i--) {
+      const d = dmgNums[i];
+      d.t += realDt; d.y += d.vy * realDt; d.vy *= 0.94;
+      if (d.t >= d.dur) dmgNums.splice(i, 1);
+    }
+    for (let i = barShards.length - 1; i >= 0; i--) {
+      const s = barShards[i];
+      s.t += realDt; s.x += s.vx * realDt; s.y += s.vy * realDt; s.vy += 480 * sc * realDt; s.rot += s.vrot * realDt;
+      if (s.t >= s.dur) barShards.splice(i, 1);
+    }
+
+    if (!active || !app) return;
+
+    const inBattle = ["playing", "paused", "levelup", "wheel"].includes(C.G.state);
+    app.view.style.visibility = inBattle ? "visible" : "hidden";
+    if (!inBattle) return;
+
+    updateParallax(realDt, playDt);
+
+    const px = W * cam.fx, py = H * cam.fy;
+    root.pivot.set(px, py);
+    root.position.set(px + cam.shakeX, py + cam.shakeY);
+    root.scale.set(cam.zoom);
+
+    const time = C.G.time;
+
+    const aliveSet = new Set();
+    for (const e of C.enemies) {
+      if (e.dead) continue;
+      aliveSet.add(e);
+      let rig = enemyRigs.get(e);
+      const sz = e.type === "boss" ? e.r * 3.1 : e.r * 3.4;
+      if (!rig) {
+        rig = makeAircraftRig(e.type === "boss" ? "bosses" : "enemies", e.index, sz, {
+          facingUp: false, isBoss: e.type === "boss",
+        });
+        enemyRigs.set(e, rig);
+      }
+      updateAircraftRig(rig, e.x, e.y, { bank: e.bank, flash: e.flash, rage: e.rage || 0 }, realDt, time);
+    }
+    for (const [e, rig] of enemyRigs.entries()) {
+      if (!aliveSet.has(e)) { destroyRig(rig); enemyRigs.delete(e); }
+    }
+
+    const p = C.player;
+    if (p) {
+      const pf = Meta.pilotDef();
+      const blink = p.invuln > 0 && Math.floor(p.invuln * 12) % 2 === 0;
+      if (!playerRig) playerRig = makeAircraftRig("pilots", pf.index, 82 * sc, { facingUp: true });
+      playerRig.c.visible = !blink;
+      playerRig.shadow.visible = !blink;
+      updateAircraftRig(playerRig, p.x, p.y, {
+        bank: p.bank, skinTint: Meta.skinDef().tint, key: "pilots", index: pf.index,
+      }, realDt, time);
+
+      afterimageCd -= realDt;
+      if (!blink && afterimageCd <= 0 && (C.G.ultActiveT > 0 || p.frenzyT > 0 || Math.abs(p.bank) > 0.28)) {
+        afterimageCd = 0.045;
+        spawnGhost(p.x, p.y, "pilots", pf.index, 82 * sc, C.G.ultActiveT > 0 ? 0xff4fa3 : 0x7fe4ff);
+      }
+
+      const wCount = p.wings * 2;
+      while (wingRigs.length < wCount) wingRigs.push(makeAircraftRig("pilots", pf.index, 46 * sc, { facingUp: true }));
+      let wi = 0;
+      for (let slot = 1; slot <= p.wings; slot++) {
+        for (const s of [-1, 1]) {
+          const wr = wingRigs[wi++];
+          wr.c.visible = !blink; wr.shadow.visible = !blink;
+          updateAircraftRig(wr, p.x + s * (38 + (slot - 1) * 26) * sc, p.y + (10 + (slot - 1) * 16) * sc, {
+            bank: p.bank, key: "pilots", index: pf.index,
+          }, realDt, time);
+        }
+      }
+      for (let i = wCount; i < wingRigs.length; i++) { wingRigs[i].c.visible = false; wingRigs[i].shadow.visible = false; }
+
+      if (C.G.partnerActiveT > 0) {
+        const ptf = Meta.pilotDef(C.G.partnerId);
+        if (!partnerRig) partnerRig = makeAircraftRig("pilots", ptf.index, 64 * sc, { facingUp: true });
+        partnerRig.c.visible = true; partnerRig.shadow.visible = true;
+        const ptx = clamp(p.x + 56 * sc * Math.sin(time * 2.8), 24 * sc, W - 24 * sc);
+        const pty = clamp(p.y + 18 * sc, 70 * sc, H - 70 * sc);
+        updateAircraftRig(partnerRig, ptx, pty, { bank: 0, key: "pilots", index: ptf.index }, realDt, time);
+      } else if (partnerRig) {
+        partnerRig.c.visible = false; partnerRig.shadow.visible = false;
+      }
+    }
+
+    const bls = C.bullets;
+    syncPool(bulletPool, bls.length, () => {
+      const sp = new PIXI.Sprite(fxTex.bulletTex);
+      sp.anchor.set(0.5);
+      sp.blendMode = PIXI.BLEND_MODES.ADD;
+      return sp;
+    });
+    for (let i = 0; i < bls.length; i++) {
+      const b = bls[i], sp = bulletPool[i];
+      sp.position.set(b.x, b.y);
+      sp.rotation = Math.atan2(b.vx, -b.vy);
+      sp.scale.set((b.r / 6) * 0.78);
+      sp.tint = hexNum(b.tint, 0xffd34d);
+    }
+
+    const ebs = C.ebullets;
+    syncPool(ebulletPool, ebs.length, () => {
+      const sp = new PIXI.Sprite(fxTex.ebulletTex);
+      sp.anchor.set(0.5);
+      return sp;
+    });
+    for (let i = 0; i < ebs.length; i++) {
+      const b = ebs[i], sp = ebulletPool[i];
+      sp.position.set(b.x, b.y);
+      if (b.pinkStar) {
+        sp.texture = fxTex.starTex; sp.tint = 0xffffff; sp.rotation = b.age * 3.0; sp.scale.set((b.r / 11) * 0.85);
+      } else if (b.heartPink) {
+        sp.texture = fxTex.heartTex; sp.tint = 0xffffff; sp.rotation = Math.sin(b.age * 6) * 0.14; sp.scale.set((b.r / 11) * 0.85);
+      } else {
+        sp.texture = fxTex.ebulletTex; sp.tint = hexNum(b.color, 0xff6242); sp.rotation = 0; sp.scale.set((b.r / 12) * 0.92);
+      }
+    }
+
+    for (let i = vfxSprites.length - 1; i >= 0; i--) {
+      const v = vfxSprites[i];
+      v.t += realDt;
+      if (v.shock) {
+        const k = clamp(v.t / v.dur, 0, 1);
+        const ease = 1 - Math.pow(1 - k, 3);
+        v.sp.scale.set(0.15 + ease * v.maxScale);
+        v.sp.alpha = (1 - k) * 0.92;
+        if (k >= 1) { vfxLayer.removeChild(v.sp); v.sp.destroy(); vfxSprites.splice(i, 1); }
+      } else {
+        const fi = Math.floor(v.t * v.fps);
+        if (fi >= v.frames.length) {
+          vfxLayer.removeChild(v.sp); v.sp.destroy(); vfxSprites.splice(i, 1);
+        } else {
+          vfxSprites[i].sp.texture = v.frames[fi];
+        }
+      }
+    }
+    for (let i = debrisList.length - 1; i >= 0; i--) {
+      const d = debrisList[i];
+      d.t += realDt;
+      d.x = d.sp.x + d.vx * realDt;
+      d.y = d.sp.y + d.vy * realDt;
+      d.vy += d.grav * realDt;
+      d.sp.position.set(d.x, d.y);
+      d.sp.rotation += d.rotSpd * realDt;
+      d.sp.alpha = clamp(1 - d.t / d.dur, 0, 1);
+      if (d.t >= d.dur) { vfxLayer.removeChild(d.sp); d.sp.destroy(); debrisList.splice(i, 1); }
+    }
+    for (let i = ghostList.length - 1; i >= 0; i--) {
+      const g = ghostList[i];
+      g.t += realDt;
+      g.sp.alpha = 0.36 * clamp(1 - g.t / g.dur, 0, 1);
+      if (g.t >= g.dur) { trailLayer.removeChild(g.sp); g.sp.destroy(); ghostList.splice(i, 1); }
+    }
+
+    app.renderer.render(app.stage);
+  }
+
+  function render2DOverlays(ctx) {
+    for (const d of dmgNums) {
+      const k = clamp(d.t / d.dur, 0, 1);
+      const pop = d.t < 0.08 ? (1.45 - (d.t / 0.08) * 0.45) : 1;
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.scale(pop, pop);
+      ctx.globalAlpha = clamp((1 - k) * 1.8, 0, 1);
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = (d.crit ? "italic 900 " + (18 * sc) : "900 " + (13.5 * sc)) + "px sans-serif";
+      ctx.lineWidth = 3.5 * sc; ctx.lineJoin = "round"; ctx.strokeStyle = PAL.INK;
+      ctx.strokeText(d.txt, 0, 0);
+      ctx.fillStyle = d.crit ? "#ffe066" : PAL.PAPER;
+      ctx.fillText(d.txt, 0, 0);
+      ctx.restore();
+    }
+    for (const s of barShards) {
+      ctx.save();
+      ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+      ctx.globalAlpha = clamp(1 - s.t / s.dur, 0, 1);
+      ctx.fillStyle = s.col; ctx.strokeStyle = PAL.INK; ctx.lineWidth = 2 * sc;
+      ctx.fillRect(-s.w / 2, -s.h / 2, s.w, s.h);
+      ctx.strokeRect(-s.w / 2, -s.h / 2, s.w, s.h);
+      ctx.restore();
+    }
+  }
+
+  window.CA_PIXI = {
+    get active() { return active; },
+    cam, dmgNums, barShards,
+    init, resize, updateAndRender, render2DOverlays,
+  };
+})();

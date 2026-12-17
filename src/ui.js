@@ -38,6 +38,56 @@
   };
 
   const uiFx = [];
+  const flyCoins = [];
+  const uiAnim = {
+    lastState: C.G.state,
+    transT: 0,
+    dispScore: 0,
+    dispPts: Meta.points,
+    ptsPop: 0,
+    scorePop: 0,
+    btnTimers: Object.create(null),
+    resT: 0,
+    starsStamped: 0,
+  };
+
+  function pressBtn(key) {
+    if (!key) return;
+    uiAnim.btnTimers[key] = 0.22;
+  }
+
+  function btnScale(key) {
+    const t = uiAnim.btnTimers[key] || 0;
+    if (t <= 0) return 1;
+    const k = 1 - t / 0.22;
+    return k < 0.35 ? 1 - (k / 0.35) * 0.12 : 0.88 + Math.sin(((k - 0.35) / 0.65) * Math.PI) * 0.18 + ((k - 0.35) / 0.65) * 0.12;
+  }
+
+  function drawBouncy(ctx, key, rec, drawFn) {
+    const s = btnScale(key);
+    if (s === 1 || !rec) { drawFn(); return; }
+    const cx = rec.x + rec.w / 2, cy = rec.y + rec.h / 2;
+    ctx.save();
+    ctx.translate(cx, cy); ctx.scale(s, s); ctx.translate(-cx, -cy);
+    drawFn();
+    ctx.restore();
+  }
+
+  function spawnFlyCoins(x, y, count = 8, toWallet = true) {
+    for (let i = 0; i < count; i++) {
+      flyCoins.push({
+        sx: x + (Math.random() - 0.5) * 32,
+        sy: y + (Math.random() - 0.5) * 20,
+        cx: x + (Math.random() - 0.5) * 140,
+        cy: y - 80 - Math.random() * 80,
+        tx: toWallet ? 58 : x,
+        ty: toWallet ? 32 : 32,
+        t: -i * 0.045,
+        dur: 0.58,
+      });
+    }
+  }
+
   function spawnUiFx(x, y, kind = "tap") {
     const col = kind === "buy" ? PAL.SUN : kind === "confirm" ? PAL.PINK : PAL.CYAN;
     uiFx.push({ kind: "ring", x, y, r: 4, maxR: kind === "buy" ? 42 : 28, t: 0, dur: 0.34, col });
@@ -50,6 +100,53 @@
   }
 
   function updateUiFx(dt) {
+    if (C.G.state !== uiAnim.lastState) {
+      uiAnim.lastState = C.G.state;
+      uiAnim.transT = 0.24;
+      if (C.G.state === "results") { uiAnim.resT = 0; uiAnim.starsStamped = 0; }
+    }
+    if (uiAnim.transT > 0) uiAnim.transT = Math.max(0, uiAnim.transT - dt);
+    if (uiAnim.ptsPop > 0) uiAnim.ptsPop = Math.max(0, uiAnim.ptsPop - dt);
+    if (uiAnim.scorePop > 0) uiAnim.scorePop = Math.max(0, uiAnim.scorePop - dt);
+    for (const k in uiAnim.btnTimers) {
+      uiAnim.btnTimers[k] -= dt;
+      if (uiAnim.btnTimers[k] <= 0) delete uiAnim.btnTimers[k];
+    }
+
+    // Smooth rolling score & wallet currency counter
+    if (C.G.score !== uiAnim.dispScore) {
+      const diff = C.G.score - uiAnim.dispScore;
+      if (Math.abs(diff) < 2) uiAnim.dispScore = C.G.score;
+      else { uiAnim.dispScore += diff * Math.min(1, 12 * dt); uiAnim.scorePop = 0.12; }
+    }
+    if (Meta.points !== uiAnim.dispPts) {
+      const diff = Meta.points - uiAnim.dispPts;
+      if (Math.abs(diff) < 2) uiAnim.dispPts = Meta.points;
+      else { uiAnim.dispPts += diff * Math.min(1, 10 * dt); uiAnim.ptsPop = 0.15; }
+    }
+
+    // Sequential Results Star Stamp-In sound + puff
+    if (C.G.state === "results" && C.G.results) {
+      if (uiAnim.resT === 0 && C.G.results.cleared) spawnFlyCoins(215, 420, 10, true);
+      uiAnim.resT += dt;
+      const targetStars = C.G.results.stageStars || 0;
+      const due = Math.min(targetStars, Math.floor((uiAnim.resT - 0.18) / 0.34) + 1);
+      while (uiAnim.starsStamped < due && uiAnim.resT >= 0.18) {
+        AudioSys.starStamp(uiAnim.starsStamped);
+        uiAnim.starsStamped++;
+      }
+    }
+
+    for (let i = flyCoins.length - 1; i >= 0; i--) {
+      const c = flyCoins[i];
+      c.t += dt;
+      if (c.t >= c.dur) {
+        uiAnim.ptsPop = 0.22;
+        AudioSys.coinFly();
+        flyCoins.splice(i, 1);
+      }
+    }
+
     for (let i = uiFx.length - 1; i >= 0; i--) {
       const p = uiFx[i];
       p.t += dt;
@@ -64,6 +161,18 @@
   }
 
   function drawUiFx(ctx) {
+    for (const c of flyCoins) {
+      if (c.t < 0) continue;
+      const k = clamp(c.t / c.dur, 0, 1);
+      const u = 1 - k;
+      const x = u * u * c.sx + 2 * u * k * c.cx + k * k * c.tx;
+      const y = u * u * c.sy + 2 * u * k * c.cy + k * k * c.ty;
+      ctx.save(); ctx.translate(x, y);
+      ctx.fillStyle = PAL.SUN; ctx.strokeStyle = PAL.INK; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 8 * (1 - k * 0.25), 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff8dc"; ctx.beginPath(); ctx.arc(-2.5, -2.5, 2.5, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
     for (const p of uiFx) {
       const k = clamp(1 - p.t / p.dur, 0, 1);
       ctx.save(); ctx.globalAlpha = k;
@@ -104,8 +213,9 @@
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.font = "900 " + (14 * sc) + "px sans-serif";
+    ctx.fillStyle = uiAnim.ptsPop > 0 ? PAL.RED : PAL.INK;
+    ctx.fillText("💰 " + Math.round(uiAnim.dispPts) + " 積分", x + 12 * sc, y + 20 * sc);
     ctx.fillStyle = PAL.INK;
-    ctx.fillText("💰 " + Meta.points + " 積分", x + 12 * sc, y + 20 * sc);
     ctx.fillText("⭐ " + Meta.stars + " 星章", x + 132 * sc, y + 20 * sc);
     // Sound mute quick toggle
     const mr = { x: x + w - 42 * sc, y: y + 4 * sc, w: 36 * sc, h: 32 * sc };
@@ -135,13 +245,15 @@
       const rw = bw - 6 * sc, rh = h - 12 * sc;
       ui[tb.key] = { x: bx, y: by, w: rw, h: rh };
       const act = activeState === tb.st;
-      inkPanel(ctx, bx, by, rw, rh, act ? PAL.SUN : PAL.CARD, 10 * sc, 2.2 * sc, act ? 2 * sc : 0);
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + (14 * sc) + "px sans-serif";
-      ctx.fillStyle = PAL.INK;
-      ctx.fillText(tb.icon, bx + rw / 2, by + rh * 0.36);
-      ctx.font = "900 " + (10 * sc) + "px sans-serif";
-      ctx.fillText(tb.label, bx + rw / 2, by + rh * 0.74);
+      drawBouncy(ctx, tb.key, ui[tb.key], () => {
+        inkPanel(ctx, bx, by, rw, rh, act ? PAL.SUN : PAL.CARD, 10 * sc, 2.2 * sc, act ? 2 * sc : 0);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "900 " + (14 * sc) + "px sans-serif";
+        ctx.fillStyle = PAL.INK;
+        ctx.fillText(tb.icon, bx + rw / 2, by + rh * 0.36);
+        ctx.font = "900 " + (10 * sc) + "px sans-serif";
+        ctx.fillText(tb.label, bx + rw / 2, by + rh * 0.74);
+      });
     });
   }
 
@@ -258,21 +370,26 @@
     ui.menuStory = sr;
     ui.menuChallenge = cr;
 
-    inkPanel(ctx, sr.x, sr.y, sr.w, sr.h, "#7fe4ff", 16 * sc, 3.5 * sc, 4 * sc);
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.font = "900 " + (18 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
-    ctx.fillText("📖 劇情模式", sr.x + bw / 2, sr.y + 30 * sc);
-    ctx.font = "800 " + (11.5 * sc) + "px sans-serif";
-    ctx.fillText("十大雲海主題章節", sr.x + bw / 2, sr.y + 54 * sc);
-    ctx.fillStyle = PAL.RED;
-    ctx.fillText("⭐ " + Meta.totalStoryStars() + "/30 星 · 漫畫分鏡", sr.x + bw / 2, sr.y + 76 * sc);
+    drawBouncy(ctx, "menuStory", sr, () => {
+      inkPanel(ctx, sr.x, sr.y, sr.w, sr.h, "#7fe4ff", 16 * sc, 3.5 * sc, 4 * sc);
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "900 " + (18 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+      ctx.fillText("📖 劇情模式", sr.x + bw / 2, sr.y + 30 * sc);
+      ctx.font = "800 " + (11.5 * sc) + "px sans-serif";
+      ctx.fillText("十大雲海主題章節", sr.x + bw / 2, sr.y + 54 * sc);
+      ctx.fillStyle = PAL.RED;
+      ctx.fillText("⭐ " + Meta.totalStoryStars() + "/30 星 · 漫畫分鏡", sr.x + bw / 2, sr.y + 76 * sc);
+    });
 
-    inkPanel(ctx, cr.x, cr.y, cr.w, cr.h, PAL.RED, 16 * sc, 3.5 * sc, 4 * sc);
-    ctx.font = "900 " + (18 * sc) + "px sans-serif";
-    inkLabel(ctx, "🔥 無盡挑戰", cr.x + bw / 2, cr.y + 30 * sc, PAL.SUN, PAL.INK, 3.5 * sc, bw - 12 * sc);
-    ctx.font = "800 " + (11.5 * sc) + "px sans-serif";
-    inkLabel(ctx, "無限波次 · 幸運轉盤", cr.x + bw / 2, cr.y + 54 * sc, PAL.PAPER, PAL.INK, 2.5 * sc, bw - 12 * sc);
-    inkLabel(ctx, "直衝雲霄直到陣亡！", cr.x + bw / 2, cr.y + 76 * sc, PAL.SUN, PAL.INK, 2.5 * sc, bw - 12 * sc);
+    drawBouncy(ctx, "menuChallenge", cr, () => {
+      inkPanel(ctx, cr.x, cr.y, cr.w, cr.h, PAL.RED, 16 * sc, 3.5 * sc, 4 * sc);
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "900 " + (18 * sc) + "px sans-serif";
+      inkLabel(ctx, "🔥 無盡挑戰", cr.x + bw / 2, cr.y + 30 * sc, PAL.SUN, PAL.INK, 3.5 * sc, bw - 12 * sc);
+      ctx.font = "800 " + (11.5 * sc) + "px sans-serif";
+      inkLabel(ctx, "無限波次 · 幸運轉盤", cr.x + bw / 2, cr.y + 54 * sc, PAL.PAPER, PAL.INK, 2.5 * sc, bw - 12 * sc);
+      inkLabel(ctx, "直衝雲霄直到陣亡！", cr.x + bw / 2, cr.y + 76 * sc, PAL.SUN, PAL.INK, 2.5 * sc, bw - 12 * sc);
+    });
 
     drawBottomNav(ctx, W, H, sc, "menu");
   }
@@ -667,7 +784,7 @@
     const ss = String(Math.floor(G.time % 60)).padStart(2, "0");
     ctx.save(); ctx.textAlign = "left"; ctx.textBaseline = "middle";
     ctx.font = "900 " + (14 * sc) + "px sans-serif";
-    inkLabel(ctx, "⏱ " + mm + ":" + ss + "   " + G.score, 14 * sc, 22 * sc, PAL.PAPER, PAL.INK, 3.5 * sc);
+    inkLabel(ctx, "⏱ " + mm + ":" + ss + "   " + Math.round(uiAnim.dispScore), 14 * sc, 22 * sc, uiAnim.scorePop > 0 ? PAL.SUN : PAL.PAPER, PAL.INK, 3.5 * sc);
     ctx.font = "800 " + (11 * sc) + "px sans-serif";
     inkLabel(ctx, "❤️".repeat(Math.max(0, p.lives)) + "  🌸" + G.pinks + (G.combo > 1 ? "  🔥" + G.combo + "連擊" : ""), 14 * sc, 42 * sc, PAL.SUN, PAL.INK, 3 * sc);
 
@@ -1002,10 +1119,25 @@
     ctx.fillText("戰果獎勵：+" + (res.bonusPts || 0) + " 積分 · +" + (res.starsEarned || 0) + " 星章 · 🌸" + G.pinks, x + 18 * sc, cy + 56 * sc);
 
     if (res.criteria) {
-      ctx.font = "800 " + (13.5 * sc) + "px sans-serif";
+      // Animated 3-Star Chalkboard Stamp-In
+      const starY = cy + 88 * sc;
+      for (let i = 0; i < 3; i++) {
+        const sx = W / 2 + (i - 1) * 44 * sc;
+        const earned = i < (res.stageStars || 0);
+        const stLocal = uiAnim.resT - (0.18 + i * 0.34);
+        const showEarned = earned && stLocal >= 0;
+        const sScale = showEarned ? (stLocal < 0.14 ? 2.4 - (stLocal / 0.14) * 1.4 : 1.0) : 1.0;
+        ctx.save(); ctx.translate(sx, starY); ctx.scale(sScale, sScale);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "900 " + (24 * sc) + "px sans-serif";
+        inkLabel(ctx, showEarned ? "★" : "☆", 0, 0, showEarned ? PAL.SUN : "#55685d", PAL.INK, 3.5 * sc);
+        ctx.restore();
+      }
+      ctx.textAlign = "left";
+      ctx.font = "800 " + (13 * sc) + "px sans-serif";
       res.criteria.forEach((cr, idx) => {
         ctx.fillStyle = cr.ok ? "#8ef7b4" : "#b8bab5";
-        ctx.fillText((cr.ok ? "☑ " : "☐ ") + cr.text, x + 18 * sc, cy + 96 * sc + idx * 28 * sc);
+        ctx.fillText((cr.ok ? "☑ " : "☐ ") + cr.text, x + 18 * sc, cy + 122 * sc + idx * 25 * sc);
       });
     } else {
       ctx.font = "800 " + (13.5 * sc) + "px sans-serif"; ctx.fillStyle = "#c9dbd1";
@@ -1053,6 +1185,18 @@
       ctx.restore();
     }
     drawUiFx(ctx);
+
+    // Vintage 1930s Iris / Ink Wipe Screen Transition
+    if (uiAnim.transT > 0) {
+      const k = clamp(uiAnim.transT / 0.24, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = PAL.INK;
+      ctx.lineWidth = Math.max(W, H) * k * 0.55;
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, Math.max(W, H) * (1 - k * 0.35), 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function completePurchase(item) {
@@ -1118,10 +1262,11 @@
 
     // Bottom Navigation Tabs
     if (["menu", "story", "hangar", "shop", "achievements"].includes(G.state)) {
-      const nav = [[ui.navMenu, "menu"], [ui.navStory, "story"], [ui.navHangar, "hangar"], [ui.navShop, "shop"], [ui.navAch, "achievements"]];
-      for (const [rec, st] of nav) {
+      const nav = [[ui.navMenu, "menu", "navMenu"], [ui.navStory, "story", "navStory"], [ui.navHangar, "hangar", "navHangar"], [ui.navShop, "shop", "navShop"], [ui.navAch, "achievements", "navAch"]];
+      for (const [rec, st, bk] of nav) {
         if (hitRect(rec, px, py)) {
-          G.state = st; AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true;
+          pressBtn(bk);
+          G.state = st; AudioSys.uiBounce(); spawnUiFx(px, py, "tap"); return true;
         }
       }
     }
@@ -1129,15 +1274,18 @@
     if (G.state === "menu") {
       if (hitRect(ui.menuPatrol, px, py)) {
         const got = Meta.claimPatrol();
-        if (got > 0) { showNotice("☁️ 領取巡邏補貼 +" + got + " 積分！", PAL.SUN); AudioSys.uiClick("buy"); spawnUiFx(px, py, "buy"); }
-        else { showNotice("雲海巡邏尚在累積中…", PAL.CARD); AudioSys.uiClick("denied"); spawnUiFx(px, py, "tap"); }
+        if (got > 0) {
+          showNotice("☁️ 領取巡邏補貼 +" + got + " 積分！", PAL.SUN);
+          spawnFlyCoins(px, py, 9, true);
+          AudioSys.uiClick("buy"); spawnUiFx(px, py, "buy");
+        } else { showNotice("雲海巡邏尚在累積中…", PAL.CARD); AudioSys.uiClick("denied"); spawnUiFx(px, py, "tap"); }
         return true;
       }
       if (hitRect(ui.menuStory, px, py)) {
-        G.state = "story"; AudioSys.uiClick("confirm"); spawnUiFx(px, py, "confirm"); return true;
+        pressBtn("menuStory"); G.state = "story"; AudioSys.uiClick("confirm"); spawnUiFx(px, py, "confirm"); return true;
       }
       if (hitRect(ui.menuChallenge, px, py)) {
-        AudioSys.uiClick("confirm"); spawnUiFx(px, py, "confirm"); C.startRun("challenge", 1, true); return true;
+        pressBtn("menuChallenge"); AudioSys.uiClick("confirm"); spawnUiFx(px, py, "confirm"); C.startRun("challenge", 1, true); return true;
       }
     }
 

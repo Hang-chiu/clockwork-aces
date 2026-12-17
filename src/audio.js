@@ -291,21 +291,49 @@
     },
     uiClick(kind = "tap") {
       if (kind === "confirm") { this.tone(587, .07, "triangle", .14); this.tone(880, .10, "sine", .12, .035); }
+      else if (kind === "buy") { this.tone(659.25, .07, "triangle", .15); this.tone(987.77, .12, "sine", .14, .04); }
       else if (kind === "back") { this.slide(440, 290, .09, "triangle", .12); }
-      else if (kind === "error") { this.tone(220, .12, "sawtooth", .10); }
+      else if (kind === "denied" || kind === "error") { this.tone(190, .11, "sawtooth", .10); }
       else this.tone(660, .055, "sine", .10);
     },
+    uiBounce() { this.slide(320, 620, .07, "sine", .09); },
+    coinFly() { this.tone(1318.5, .05, "sine", .11); this.tone(1760, .07, "triangle", .09, .025); },
+    starStamp(idx = 0) {
+      const f = [523.25, 659.25, 783.99][idx % 3];
+      this.slide(180, 58, .12, "triangle", .20);
+      this.tone(f, .22, "triangle", .16, .02);
+      this.tone(f * 2, .16, "sine", .10, .04);
+    },
     shoot() { this.slide(520, 310, .055, "triangle", .055); },
+    noiseHit(dur, lpFreq, gain, delay = 0) {
+      if (!this.ctx || this.muted || !this.ctx.createBufferSource) return;
+      const sr = this.ctx.sampleRate || 32000;
+      const len = Math.max(64, Math.floor(sr * dur));
+      const buf = this.ctx.createBuffer(1, len, sr);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const f = this.ctx.createBiquadFilter();
+      f.type = "lowpass"; f.frequency.value = lpFreq;
+      const g = this.ctx.createGain();
+      const t = this.ctx.currentTime + delay;
+      g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f); f.connect(g); g.connect(this.sfx);
+      src.start(t); src.stop(t + dur + 0.02);
+    },
     hit(armored, combo = 0) {
       if (!this.ctx || this.muted) return;
-      const now = this.ctx.currentTime; if (now - this.lastImpact < 0.04) return; this.lastImpact = now;
+      const now = this.ctx.currentTime; if (now - this.lastImpact < 0.036) return; this.lastImpact = now;
       const mul = 1 + Math.min(12, combo) * 0.03;
-      this.tone((armored ? 720 : 420) * mul, .05, "triangle", armored ? .09 : .075);
+      this.tone((armored ? 760 : 440) * mul, .048, "triangle", armored ? .10 : .08);
+      this.noiseHit(0.04, armored ? 2200 : 1400, armored ? 0.08 : 0.055);
     },
     kill(big = false, combo = 0) {
       const m = 1 + Math.min(8, combo) * 0.03;
-      this.slide(big ? 160 : 240, big ? 44 : 68, big ? .26 : .15, "sawtooth", big ? .22 : .14);
-      this.tone(520 * m, .09, "triangle", .12, .02);
+      this.slide(big ? 145 : 230, big ? 38 : 62, big ? .30 : .16, "sawtooth", big ? .24 : .15);
+      this.noiseHit(big ? 0.32 : 0.16, big ? 1100 : 1650, big ? 0.22 : 0.13);
+      this.tone((big ? 587 : 520) * m, big ? .16 : .09, "triangle", big ? .16 : .12, .02);
     },
     pinkAbsorb(combo = 0) {
       const m = 1 + Math.min(10, combo) * 0.055;
