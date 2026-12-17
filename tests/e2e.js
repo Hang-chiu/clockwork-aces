@@ -174,10 +174,23 @@ async function runTests() {
   assert.strictEqual(G.pinks, pinks0 + 2, "Should absorb both Heart-Pink and Pink Star");
   assert.ok(p.frenzyT > 0, "Heart-Pink should activate Twin-Drill frenzy");
 
-  // Fill SWITCH and Ult
+  // Fill SWITCH and Ult + Test 3-act Choreographed Bomb Sequence
   G.partnerCharge = 1.0;
   assert.strictEqual(COMBAT.triggerSwitch(), true, "SWITCH co-pilot should trigger cleanly");
   assert.ok(G.partnerActiveT > 0, "Partner active duration should start");
+
+  // Trigger Choreographed Carpet-Bombing Sequence & verify distinct enemy bullet styles
+  const b1 = COMBAT.shootEnemyBullet(100, 120, Math.PI / 2, 120, { style: "fireball", noPink: true });
+  const b2 = COMBAT.shootEnemyBullet(140, 120, Math.PI / 2, 120, { style: "needle", noPink: true });
+  const b3 = COMBAT.shootEnemyBullet(180, 120, Math.PI / 2, 120, { style: "gear", noPink: true });
+  assert.strictEqual(b1.style, "fireball");
+  assert.strictEqual(b2.style, "needle");
+  assert.strictEqual(b3.style, "gear");
+  assert.strictEqual(COMBAT.useBomb(), true, "Bomb launches 3-act choreography");
+  assert.ok(G.bombSeq, "G.bombSeq is active after useBomb");
+  for (let i = 0; i < 32; i++) updateFrame(0.05);
+  assert.strictEqual(G.bombSeq, null, "G.bombSeq finishes cleanly after dropping all bombs");
+  assert.ok(Number.isFinite(G.score) && Number.isFinite(Meta.points), "No NaN during bomb carpet-bombing");
 
   // 5) Test all 6 Pilots & their Ultimates
   console.log("5) Verifying all 6 Pilots & Ultimates...");

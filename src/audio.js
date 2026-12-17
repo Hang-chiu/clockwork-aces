@@ -364,6 +364,11 @@
     pinkStarSpawn() { this.tone(1318.5, .10, "sine", .10); this.tone(1760, .13, "triangle", .10, .05); },
     comicPanel() { this.slide(220, 440, .10, "triangle", .14); },
     bossEnter() { this.slide(240, 82, .55, "sawtooth", .18); this.tone(146.83, .45, "triangle", .20, .12); },
+    bombLaunch() {
+      this.tone(196, .08, "sawtooth", .15);
+      [293.66, 369.99, 440, 587.33].forEach((f, i) => this.tone(f, .24, "triangle", .15, i * .045));
+    },
+    bombWhistle() { this.slide(1220, 360, .34, "sine", .085); },
     hurt() { this.slide(260, 75, .24, "sawtooth", .20); },
     introFanfare() { [392, 493.88, 587.33, 783.99].forEach((f, i) => this.tone(f, i === 3 ? .38 : .12, "triangle", .14, i * .08)); },
   };

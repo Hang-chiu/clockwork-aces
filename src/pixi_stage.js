@@ -58,10 +58,18 @@
     wispTex: null,
     islandTex: null,
     glowDot: null,
-    bulletTex: null,
-    ebulletTex: null,
+    pBulletBrass: null,
+    pBulletFlame: null,
+    pBulletPlasma: null,
+    pBulletRocket: null,
+    eFireball: null,
+    eNeedle: null,
+    eGear: null,
+    ePinkOrb: null,
     heartTex: null,
     starTex: null,
+    ironBombTex: null,
+    muzzleTex: null,
     ringTex: null,
   };
 
@@ -79,6 +87,8 @@
   const wingRigs = [];
   const bulletPool = [];
   const ebulletPool = [];
+  const bombPool = [];
+  const reticlePool = [];
   const vfxSprites = [];
   const debrisList = [];
   const ghostList = [];
@@ -232,57 +242,226 @@
       g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
     });
 
-    // 8. Crisp Player Dart Bullet
-    fxTex.bulletTex = makeCanvasTex(28, 52, (g) => {
-      g.save(); g.translate(14, 26);
-      g.fillStyle = "#ffffff"; g.strokeStyle = "#1b110c"; g.lineWidth = 2.6;
-      g.beginPath(); g.moveTo(0, -22); g.lineTo(9, 14); g.lineTo(0, 9); g.lineTo(-9, 14); g.closePath();
-      g.fill(); g.stroke();
-      g.fillStyle = "#fffef5";
-      g.beginPath(); g.ellipse(0, -4, 3.5, 11, 0, 0, TAU); g.fill();
-      g.restore();
-    });
-
-    // 9. Enemy Glossy Cartoon Orb Bullet
-    fxTex.ebulletTex = makeCanvasTex(36, 36, (g) => {
-      g.save(); g.translate(18, 18);
-      g.fillStyle = "#ffffff"; g.strokeStyle = "#1b110c"; g.lineWidth = 3;
-      g.beginPath(); g.arc(0, 0, 13, 0, TAU); g.fill(); g.stroke();
-      g.fillStyle = "rgba(255,255,255,0.9)";
-      g.beginPath(); g.arc(-4, -4.5, 4, 0, TAU); g.fill();
-      g.restore();
-    });
-
-    // 10. Heart-Pink Special Bullet
-    fxTex.heartTex = makeCanvasTex(44, 44, (g) => {
-      g.save(); g.translate(22, 22);
-      g.strokeStyle = "rgba(255, 211, 77, 0.9)"; g.lineWidth = 2.5;
-      g.beginPath(); g.arc(0, 0, 19, 0, TAU); g.stroke();
-      g.fillStyle = "#ff4fa3"; g.strokeStyle = "#1b110c"; g.lineWidth = 2.6;
+    // 8A. Player Brass-Copper Armor-Piercing Shell (with metallic band + tail flame)
+    fxTex.pBulletBrass = makeCanvasTex(44, 84, (g) => {
+      g.save(); g.translate(22, 42);
+      const fl = g.createLinearGradient(0, 8, 0, 38);
+      fl.addColorStop(0, "rgba(255,250,210,0.95)");
+      fl.addColorStop(0.5, "rgba(255,155,48,0.85)");
+      fl.addColorStop(1, "rgba(255,80,20,0)");
+      g.fillStyle = fl;
+      g.beginPath(); g.moveTo(-6, 10); g.lineTo(0, 38); g.lineTo(6, 10); g.closePath(); g.fill();
+      const body = g.createLinearGradient(-9, 0, 9, 0);
+      body.addColorStop(0, "#8f5414"); body.addColorStop(0.35, "#ffe484"); body.addColorStop(0.75, "#e39a2b"); body.addColorStop(1, "#5c3308");
+      g.fillStyle = body; g.strokeStyle = "#1b110c"; g.lineWidth = 2.6;
       g.beginPath();
-      g.moveTo(0, 13);
-      g.bezierCurveTo(16, 2, 15, -14, 0, -4);
-      g.bezierCurveTo(-15, -14, -16, 2, 0, 13);
+      g.moveTo(0, -34); g.quadraticCurveTo(9, -18, 9, 10); g.lineTo(-9, 10); g.quadraticCurveTo(-9, -18, 0, -34);
       g.closePath(); g.fill(); g.stroke();
+      // Steel driving band + glossy specular stripe
+      g.fillStyle = "#c9d4dc"; g.fillRect(-7.5, -3, 15, 5);
+      g.fillStyle = "rgba(255,255,255,0.85)";
+      g.beginPath(); g.ellipse(-3, -12, 2.1, 11, 0, 0, TAU); g.fill();
       g.restore();
     });
 
-    // 11. Pink Star Special Bullet
-    fxTex.starTex = makeCanvasTex(44, 44, (g) => {
-      g.save(); g.translate(22, 22);
-      g.strokeStyle = "rgba(255, 130, 196, 0.9)"; g.lineWidth = 2.2;
-      g.beginPath(); g.arc(0, 0, 18, 0, TAU); g.stroke();
-      g.fillStyle = "#ff5ca8"; g.strokeStyle = "#1b110c"; g.lineWidth = 2.4;
+    // 8B. Player Incandescent Flame Tongue
+    fxTex.pBulletFlame = makeCanvasTex(44, 84, (g) => {
+      g.save(); g.translate(22, 42);
+      const og = g.createLinearGradient(0, -34, 0, 38);
+      og.addColorStop(0, "#fff8d6"); og.addColorStop(0.4, "#ff9933"); og.addColorStop(0.8, "#e63b1c"); og.addColorStop(1, "rgba(230,59,28,0)");
+      g.fillStyle = og;
+      g.beginPath();
+      g.moveTo(0, -34);
+      g.bezierCurveTo(15, -14, 14, 12, 0, 38);
+      g.bezierCurveTo(-14, 12, -15, -14, 0, -34);
+      g.closePath(); g.fill();
+      g.fillStyle = "#ffffff";
+      g.beginPath(); g.ellipse(0, -8, 4.5, 16, 0, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 8C. Player Crystalline Plasma Spear
+    fxTex.pBulletPlasma = makeCanvasTex(44, 84, (g) => {
+      g.save(); g.translate(22, 42);
+      const gl = g.createRadialGradient(0, -4, 3, 0, -4, 24);
+      gl.addColorStop(0, "rgba(180,255,255,0.95)"); gl.addColorStop(0.55, "rgba(92,225,255,0.45)"); gl.addColorStop(1, "rgba(92,225,255,0)");
+      g.fillStyle = gl; g.fillRect(-22, -38, 44, 76);
+      g.fillStyle = "#7fe4ff"; g.strokeStyle = "#143d52"; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(0, -34); g.lineTo(9, -6); g.lineTo(0, 26); g.lineTo(-9, -6); g.closePath();
+      g.fill(); g.stroke();
+      g.fillStyle = "#ffffff";
+      g.beginPath(); g.moveTo(0, -28); g.lineTo(4, -6); g.lineTo(0, 14); g.lineTo(-4, -6); g.closePath(); g.fill();
+      g.restore();
+    });
+
+    // 8D. Player 1930s Striped Cartoon Mini-Rocket
+    fxTex.pBulletRocket = makeCanvasTex(48, 88, (g) => {
+      g.save(); g.translate(24, 44);
+      // Exhaust flame plume
+      const fl = g.createRadialGradient(0, 24, 2, 0, 24, 18);
+      fl.addColorStop(0, "#ffffff"); fl.addColorStop(0.45, "#ffd34d"); fl.addColorStop(1, "rgba(255,90,30,0)");
+      g.fillStyle = fl; g.beginPath(); g.arc(0, 24, 16, 0, TAU); g.fill();
+      // Left/Right tail fins
+      g.fillStyle = "#d94e34"; g.strokeStyle = "#1b110c"; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(-7, 4); g.lineTo(-15, 20); g.lineTo(-6, 17); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(7, 4); g.lineTo(15, 20); g.lineTo(6, 17); g.closePath(); g.fill(); g.stroke();
+      // Cream cylinder body + crimson warhead & stripe
+      g.fillStyle = "#f9eed4";
+      g.beginPath(); g.moveTo(0, -32); g.quadraticCurveTo(9, -18, 8, 17); g.lineTo(-8, 17); g.quadraticCurveTo(-9, -18, 0, -32);
+      g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = "#d94e34";
+      g.beginPath(); g.moveTo(0, -32); g.quadraticCurveTo(7, -21, 7, -12); g.lineTo(-7, -12); g.quadraticCurveTo(-7, -21, 0, -32); g.closePath(); g.fill(); g.stroke();
+      g.fillRect(-7, 2, 14, 5);
+      g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(-2.5, -6, 1.8, 7, 0, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 9A. Enemy Serrated Blazing Fireball Meteor
+    fxTex.eFireball = makeCanvasTex(56, 72, (g) => {
+      g.save(); g.translate(28, 34);
+      const aura = g.createRadialGradient(0, 2, 4, 0, 2, 26);
+      aura.addColorStop(0, "rgba(255,215,90,0.85)"); aura.addColorStop(0.55, "rgba(255,85,35,0.45)"); aura.addColorStop(1, "rgba(255,60,20,0)");
+      g.fillStyle = aura; g.fillRect(-28, -32, 56, 68);
+      // Flame crown pointing upward behind flight direction (-y points forward in sprite, rotated by atan2(vx,-vy))
+      g.fillStyle = "#ff5c2b"; g.strokeStyle = "#1b110c"; g.lineWidth = 2.6;
+      g.beginPath();
+      g.moveTo(0, -24); g.quadraticCurveTo(15, -14, 15, 4);
+      g.lineTo(10, 14); g.lineTo(5, 8); g.lineTo(0, 24); g.lineTo(-5, 8); g.lineTo(-10, 14);
+      g.lineTo(-15, 4); g.quadraticCurveTo(-15, -14, 0, -24);
+      g.closePath(); g.fill(); g.stroke();
+      const core = g.createRadialGradient(0, -6, 2, 0, -4, 11);
+      core.addColorStop(0, "#ffffff"); core.addColorStop(0.6, "#ffe066"); core.addColorStop(1, "#ff7828");
+      g.fillStyle = core; g.beginPath(); g.arc(0, -4, 10.5, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 9B. Enemy Metallic Barbed Needle / Shard
+    fxTex.eNeedle = makeCanvasTex(44, 76, (g) => {
+      g.save(); g.translate(22, 38);
+      const gl = g.createRadialGradient(0, 0, 2, 0, 0, 22);
+      gl.addColorStop(0, "rgba(255,90,90,0.65)"); gl.addColorStop(1, "rgba(255,50,50,0)");
+      g.fillStyle = gl; g.fillRect(-22, -36, 44, 72);
+      const sh = g.createLinearGradient(-9, 0, 9, 0);
+      sh.addColorStop(0, "#5c1d2e"); sh.addColorStop(0.45, "#ffd2c2"); sh.addColorStop(1, "#7d2230");
+      g.fillStyle = sh; g.strokeStyle = "#1b110c"; g.lineWidth = 2.6;
+      g.beginPath(); g.moveTo(0, -30); g.lineTo(9, 4); g.lineTo(3, 24); g.lineTo(0, 16); g.lineTo(-3, 24); g.lineTo(-9, 4); g.closePath();
+      g.fill(); g.stroke();
+      g.fillStyle = "#ff7854"; g.beginPath(); g.ellipse(0, -6, 2.5, 12, 0, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 9C. Enemy Spinning Shaded Bronze Saw-Tooth Gear Bomb
+    fxTex.eGear = makeCanvasTex(56, 56, (g) => {
+      g.save(); g.translate(28, 28);
+      const teeth = 8;
+      g.fillStyle = "#d98c36"; g.strokeStyle = "#1b110c"; g.lineWidth = 2.6;
+      g.beginPath();
+      for (let i = 0; i < teeth * 2; i++) {
+        const a = (i / (teeth * 2)) * TAU;
+        const r = i % 2 === 0 ? 22 : 15;
+        if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r); else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      g.closePath(); g.fill(); g.stroke();
+      const eye = g.createRadialGradient(-2, -2, 1, 0, 0, 10);
+      eye.addColorStop(0, "#fff8dc"); eye.addColorStop(0.45, "#ff4b4b"); eye.addColorStop(1, "#6b1515");
+      g.fillStyle = eye; g.beginPath(); g.arc(0, 0, 9.5, 0, TAU); g.fill(); g.stroke();
+      g.restore();
+    });
+
+    // 9D. Enemy Faceted Crystal Pink Absorb Orb (Double specular crescent + sparkle cross!)
+    fxTex.ePinkOrb = makeCanvasTex(56, 56, (g) => {
+      g.save(); g.translate(28, 28);
+      const halo = g.createRadialGradient(0, 0, 8, 0, 0, 26);
+      halo.addColorStop(0, "rgba(255,92,184,0.85)"); halo.addColorStop(0.65, "rgba(255,92,184,0.32)"); halo.addColorStop(1, "rgba(255,92,184,0)");
+      g.fillStyle = halo; g.beginPath(); g.arc(0, 0, 26, 0, TAU); g.fill();
+      const crystal = g.createRadialGradient(-5, -5, 2, 0, 0, 16);
+      crystal.addColorStop(0, "#ffffff"); crystal.addColorStop(0.35, "#ff99d6"); crystal.addColorStop(0.8, "#ff3b9a"); crystal.addColorStop(1, "#9c1458");
+      g.fillStyle = crystal; g.strokeStyle = "#1b110c"; g.lineWidth = 2.8;
+      g.beginPath(); g.arc(0, 0, 15.5, 0, TAU); g.fill(); g.stroke();
+      // Facet star glint
+      g.fillStyle = "#ffffff";
+      g.beginPath();
+      g.moveTo(0, -10); g.lineTo(2.4, -2.4); g.lineTo(10, 0); g.lineTo(2.4, 2.4);
+      g.lineTo(0, 10); g.lineTo(-2.4, 2.4); g.lineTo(-10, 0); g.lineTo(-2.4, -2.4);
+      g.closePath(); g.fill();
+      g.restore();
+    });
+
+    // 10. Glossy Heart-Pink Special Bullet (multi-stop ruby gem + golden ring)
+    fxTex.heartTex = makeCanvasTex(64, 64, (g) => {
+      g.save(); g.translate(32, 32);
+      const gl = g.createRadialGradient(0, 0, 8, 0, 0, 30);
+      gl.addColorStop(0, "rgba(255,211,77,0.65)"); gl.addColorStop(1, "rgba(255,79,163,0)");
+      g.fillStyle = gl; g.fillRect(-32, -32, 64, 64);
+      g.strokeStyle = "rgba(255, 224, 102, 0.95)"; g.lineWidth = 2.6;
+      g.beginPath(); g.arc(0, 0, 23, 0, TAU); g.stroke();
+      const hg = g.createRadialGradient(-5, -5, 2, 0, 0, 20);
+      hg.addColorStop(0, "#fff2f8"); hg.addColorStop(0.4, "#ff6bb8"); hg.addColorStop(1, "#b81d69");
+      g.fillStyle = hg; g.strokeStyle = "#1b110c"; g.lineWidth = 2.8;
+      g.beginPath();
+      g.moveTo(0, 16);
+      g.bezierCurveTo(20, 3, 19, -18, 0, -5);
+      g.bezierCurveTo(-19, -18, -20, 3, 0, 16);
+      g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = "#ffffff"; g.beginPath(); g.arc(-6, -4, 3, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 11. Luminous Pink Star Special Bullet
+    fxTex.starTex = makeCanvasTex(64, 64, (g) => {
+      g.save(); g.translate(32, 32);
+      const gl = g.createRadialGradient(0, 0, 8, 0, 0, 30);
+      gl.addColorStop(0, "rgba(255,140,210,0.75)"); gl.addColorStop(1, "rgba(255,92,168,0)");
+      g.fillStyle = gl; g.fillRect(-32, -32, 64, 64);
+      const sg = g.createRadialGradient(-4, -4, 2, 0, 0, 21);
+      sg.addColorStop(0, "#ffffff"); sg.addColorStop(0.45, "#ff7bc0"); sg.addColorStop(1, "#b3196c");
+      g.fillStyle = sg; g.strokeStyle = "#1b110c"; g.lineWidth = 2.8;
       g.beginPath();
       for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * TAU - Math.PI / 2, r = i % 2 ? 7 : 15;
+        const a = (i / 10) * TAU - Math.PI / 2, r = i % 2 ? 9.5 : 21;
         if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r); else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
       }
       g.closePath(); g.fill(); g.stroke();
       g.restore();
     });
 
-    // 12. Shockwave Ring Texture
+    // 12A. 1930s Classic Cast-Iron Aerial Bomb (for aircraft carpet-bombing choreography)
+    fxTex.ironBombTex = makeCanvasTex(56, 76, (g) => {
+      g.save(); g.translate(28, 40);
+      // Crimson-cream stabilizer tail fins (at top as bomb noses down)
+      g.fillStyle = "#d94e34"; g.strokeStyle = "#1b110c"; g.lineWidth = 2.6;
+      g.beginPath(); g.moveTo(-12, -26); g.lineTo(12, -26); g.lineTo(7, -10); g.lineTo(-7, -10); g.closePath(); g.fill(); g.stroke();
+      // Riveted iron casing body
+      const metal = g.createRadialGradient(-5, 0, 2, 0, 4, 18);
+      metal.addColorStop(0, "#919aa6"); metal.addColorStop(0.45, "#424954"); metal.addColorStop(1, "#181c22");
+      g.fillStyle = metal;
+      g.beginPath(); g.ellipse(0, 6, 14, 19, 0, 0, TAU); g.fill(); g.stroke();
+      // Brass nose fuse ring + hazard stripe
+      g.fillStyle = "#f7c948";
+      g.fillRect(-10, 12, 20, 4.5);
+      g.beginPath(); g.arc(0, 25, 4.5, 0, TAU); g.fill(); g.stroke();
+      // Specular metallic glint
+      g.fillStyle = "rgba(255,255,255,0.82)";
+      g.beginPath(); g.ellipse(-5, -1, 3, 6.5, -0.35, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 12B. Crisp Golden Muzzle Flash Starburst
+    fxTex.muzzleTex = makeCanvasTex(64, 64, (g) => {
+      g.save(); g.translate(32, 32);
+      g.fillStyle = "#fff8c7";
+      g.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * TAU;
+        const r = i % 2 === 0 ? 28 : 9;
+        if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r); else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      g.closePath(); g.fill();
+      g.fillStyle = "#ffffff"; g.beginPath(); g.arc(0, 0, 10, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 12C. Shockwave Ring Texture
     fxTex.ringTex = makeCanvasTex(160, 160, (g) => {
       g.save(); g.translate(80, 80);
       g.strokeStyle = "#ffffff"; g.lineWidth = 10;
@@ -368,7 +547,7 @@
   }
 
   function updateAircraftRig(rig, x, y, opts, dt, time) {
-    const { bank = 0, flash = 0, skinTint = null, rage = 0, scaleMul = 1, key, index } = opts;
+    const { bank = 0, flash = 0, skinTint = null, rage = 0, scaleMul = 1, rollPhase = 0, key, index } = opts;
     if (key && (rig.key !== key || rig.index !== index)) {
       rig.key = key; rig.index = index;
       const tx = getCellTexture(key, index);
@@ -383,18 +562,20 @@
     rig.squash = Math.max(0, rig.squash - dt * 6.5);
     rig.recoilY *= Math.exp(-16 * dt);
 
-    const sx = (1 + rig.squash * 0.24 - Math.abs(bank) * 0.14) * scaleMul;
+    const rollFlip = rollPhase > 0 ? Math.cos(rollPhase) : 1;
+    const sx = (1 + rig.squash * 0.24 - Math.abs(bank) * 0.14) * scaleMul * (Math.abs(rollFlip) < 0.18 ? 0.18 * (rollFlip < 0 ? -1 : 1) : rollFlip);
     const sy = (1 - rig.squash * 0.20) * scaleMul;
-    const rot = (rig.facingUp ? 1 : -1) * bank * 0.52 + Math.sin(time * 3.5 + rig.phase) * 0.025;
+    const rot = (rig.facingUp ? 1 : -1) * bank * 0.52 + Math.sin(time * 3.5 + rig.phase) * 0.025 + (rollPhase > 0 ? Math.sin(rollPhase) * 0.28 : 0);
 
     rig.c.position.set(x, y + rig.recoilY);
     rig.c.rotation = rot;
     rig.c.scale.set(sx, sy);
 
-    rig.shadow.position.set(x + 12 * sc, y + 22 * sc);
+    const altBoost = Math.max(0, scaleMul - 1);
+    rig.shadow.position.set(x + (12 + altBoost * 42) * sc, y + (22 + altBoost * 75) * sc);
     rig.shadow.rotation = rot;
-    rig.shadow.width = rig.size * 0.72 * sx;
-    rig.shadow.height = rig.size * 0.72 * sy;
+    rig.shadow.width = rig.size * 0.72 * Math.max(0.45, Math.abs(sx) * (1 - altBoost * 0.6));
+    rig.shadow.height = rig.size * 0.72 * Math.max(0.45, sy * (1 - altBoost * 0.6));
 
     if (flash > 0) {
       rig.body.filters = [flashFilter];
@@ -606,6 +787,30 @@
         if (playerRig) playerRig.squash = Math.min(1, playerRig.squash + 0.4);
       } else if (ev.t === "shot") {
         if (playerRig) playerRig.recoilY = 2.6 * sc;
+        if (active && vfxSprites.length < 130) {
+          const sp = new PIXI.Sprite(fxTex.muzzleTex);
+          sp.anchor.set(0.5);
+          sp.position.set(ev.x, ev.y);
+          sp.scale.set(0.45 * sc);
+          sp.rotation = rand(0, TAU);
+          sp.blendMode = PIXI.BLEND_MODES.ADD;
+          vfxLayer.addChild(sp);
+          vfxSprites.push({ sp, muzzle: true, t: 0, dur: 0.06 });
+        }
+      } else if (ev.t === "bombStart") {
+        cam.shake = Math.max(cam.shake, 10);
+        cam.targetZoom = 1.09; cam.targetFx = clamp(ev.x / W, 0.25, 0.75); cam.targetFy = clamp(ev.y / H, 0.35, 0.85);
+        spawnShockwave(ev.x, ev.y, 1.5 * sc, 0xffd34d, 0.38);
+        spawnDebris(ev.x, ev.y, 10, 0xffd34d, false);
+      } else if (ev.t === "bombDrop") {
+        spawnAnimatedVfx(fxTex.sparkFrames, ev.x, ev.y, 0.65 * sc, 24, 0xffd34d, true);
+      } else if (ev.t === "bombImpact") {
+        const big = ev.final ? 2.1 : 1.55;
+        cam.shake = Math.max(cam.shake, ev.final ? 20 : 12);
+        cam.targetZoom = ev.final ? 1.11 : 1.06; cam.targetFx = clamp(ev.x / W, 0.25, 0.75); cam.targetFy = clamp(ev.y / H, 0.2, 0.65);
+        spawnAnimatedVfx(fxTex.boomFrames, ev.x, ev.y, big * sc, 15);
+        spawnShockwave(ev.x, ev.y, (ev.final ? 2.8 : 1.85) * sc, 0xffaa44, ev.final ? 0.52 : 0.38);
+        spawnDebris(ev.x, ev.y, ev.final ? 22 : 11, 0xffd34d, true);
       } else if (ev.t === "ult" || ev.t === "bomb" || ev.t === "switch") {
         cam.shake = Math.max(cam.shake, 14);
         cam.targetZoom = 1.07; cam.targetFx = 0.5; cam.targetFy = 0.5;
@@ -862,17 +1067,25 @@
     if (p) {
       const pf = Meta.pilotDef();
       const blink = p.invuln > 0 && Math.floor(p.invuln * 12) % 2 === 0;
+      const bs = C.G.bombSeq;
+      let bombScale = 1, bombRoll = 0, bombLiftY = 0;
+      if (bs) {
+        const kp = clamp(bs.t / 1.15, 0, 1);
+        bombScale = 1 + Math.sin(kp * Math.PI) * 0.36;
+        bombRoll = kp < 0.85 ? (kp / 0.85) * TAU : 0;
+        bombLiftY = -Math.sin(kp * Math.PI) * 24 * sc;
+      }
       if (!playerRig) playerRig = makeAircraftRig("pilots", pf.index, 82 * sc, { facingUp: true });
       playerRig.c.visible = !blink;
       playerRig.shadow.visible = !blink;
-      updateAircraftRig(playerRig, p.x, p.y, {
-        bank: p.bank, skinTint: Meta.skinDef().tint, key: "pilots", index: pf.index,
+      updateAircraftRig(playerRig, p.x, p.y + bombLiftY, {
+        bank: p.bank, skinTint: Meta.skinDef().tint, scaleMul: bombScale, rollPhase: bombRoll, key: "pilots", index: pf.index,
       }, realDt, time);
 
       afterimageCd -= realDt;
-      if (!blink && afterimageCd <= 0 && (C.G.ultActiveT > 0 || p.frenzyT > 0 || Math.abs(p.bank) > 0.28)) {
-        afterimageCd = 0.045;
-        spawnGhost(p.x, p.y, "pilots", pf.index, 82 * sc, C.G.ultActiveT > 0 ? 0xff4fa3 : 0x7fe4ff);
+      if (!blink && afterimageCd <= 0 && (bs || C.G.ultActiveT > 0 || p.frenzyT > 0 || Math.abs(p.bank) > 0.28)) {
+        afterimageCd = bs ? 0.032 : 0.045;
+        spawnGhost(p.x, p.y + bombLiftY, "pilots", pf.index, 82 * sc * bombScale, bs ? 0xffd34d : C.G.ultActiveT > 0 ? 0xff4fa3 : 0x7fe4ff);
       }
 
       const wCount = p.wings * 2;
@@ -903,22 +1116,40 @@
 
     const bls = C.bullets;
     syncPool(bulletPool, bls.length, () => {
-      const sp = new PIXI.Sprite(fxTex.bulletTex);
+      const sp = new PIXI.Sprite(fxTex.pBulletBrass);
       sp.anchor.set(0.5);
-      sp.blendMode = PIXI.BLEND_MODES.ADD;
       return sp;
     });
     for (let i = 0; i < bls.length; i++) {
       const b = bls[i], sp = bulletPool[i];
       sp.position.set(b.x, b.y);
       sp.rotation = Math.atan2(b.vx, -b.vy);
-      sp.scale.set((b.r / 6) * 0.78);
-      sp.tint = hexNum(b.tint, 0xffd34d);
+      if (b.style === "rocket") {
+        sp.texture = fxTex.pBulletRocket;
+        sp.blendMode = PIXI.BLEND_MODES.NORMAL;
+        sp.tint = 0xffffff;
+        sp.scale.set((b.r / 6) * 0.56);
+      } else if (b.style === "plasma") {
+        sp.texture = fxTex.pBulletPlasma;
+        sp.blendMode = PIXI.BLEND_MODES.ADD;
+        sp.tint = 0xffffff;
+        sp.scale.set((b.r / 6) * 0.62);
+      } else if (b.style === "flame") {
+        sp.texture = fxTex.pBulletFlame;
+        sp.blendMode = PIXI.BLEND_MODES.ADD;
+        sp.tint = hexNum(b.tint, 0xffd34d);
+        sp.scale.set((b.r / 6) * 0.64);
+      } else {
+        sp.texture = fxTex.pBulletBrass;
+        sp.blendMode = PIXI.BLEND_MODES.NORMAL;
+        sp.tint = 0xffffff;
+        sp.scale.set((b.r / 6) * 0.56);
+      }
     }
 
     const ebs = C.ebullets;
     syncPool(ebulletPool, ebs.length, () => {
-      const sp = new PIXI.Sprite(fxTex.ebulletTex);
+      const sp = new PIXI.Sprite(fxTex.eFireball);
       sp.anchor.set(0.5);
       return sp;
     });
@@ -926,18 +1157,59 @@
       const b = ebs[i], sp = ebulletPool[i];
       sp.position.set(b.x, b.y);
       if (b.pinkStar) {
-        sp.texture = fxTex.starTex; sp.tint = 0xffffff; sp.rotation = b.age * 3.0; sp.scale.set((b.r / 11) * 0.85);
+        sp.texture = fxTex.starTex; sp.tint = 0xffffff; sp.rotation = b.age * 3.2; sp.scale.set((b.r / 11) * 0.64);
       } else if (b.heartPink) {
-        sp.texture = fxTex.heartTex; sp.tint = 0xffffff; sp.rotation = Math.sin(b.age * 6) * 0.14; sp.scale.set((b.r / 11) * 0.85);
+        sp.texture = fxTex.heartTex; sp.tint = 0xffffff; sp.rotation = Math.sin(b.age * 6) * 0.16; sp.scale.set((b.r / 11) * 0.64);
+      } else if (b.pink) {
+        sp.texture = fxTex.ePinkOrb; sp.tint = 0xffffff; sp.rotation = b.age * 2.2; sp.scale.set((b.r / 11) * 0.72);
+      } else if (b.style === "needle") {
+        sp.texture = fxTex.eNeedle; sp.tint = 0xffffff; sp.rotation = Math.atan2(b.vx, -b.vy); sp.scale.set((b.r / 8) * 0.58);
+      } else if (b.style === "gear") {
+        sp.texture = fxTex.eGear; sp.tint = 0xffffff; sp.rotation = b.age * 7.5; sp.scale.set((b.r / 9) * 0.65);
       } else {
-        sp.texture = fxTex.ebulletTex; sp.tint = hexNum(b.color, 0xff6242); sp.rotation = 0; sp.scale.set((b.r / 12) * 0.92);
+        sp.texture = fxTex.eFireball; sp.tint = 0xffffff; sp.rotation = Math.atan2(b.vx, -b.vy); sp.scale.set((b.r / 9) * 0.64);
+      }
+    }
+
+    // Aerial Carpet-Bombing Cast-Iron Bombs + Ground Target Reticles
+    const bds = C.bombDrops || [];
+    while (bombPool.length < bds.length) {
+      const sp = new PIXI.Sprite(fxTex.ironBombTex);
+      sp.anchor.set(0.5);
+      vfxLayer.addChild(sp);
+      bombPool.push(sp);
+      const ret = new PIXI.Sprite(fxTex.ringTex);
+      ret.anchor.set(0.5);
+      ret.tint = 0xff4b4b;
+      shadowLayer.addChild(ret);
+      reticlePool.push(ret);
+    }
+    for (let i = 0; i < bombPool.length; i++) {
+      const sp = bombPool[i], ret = reticlePool[i];
+      if (i < bds.length) {
+        const b = bds[i];
+        const k = clamp(b.t / b.dur, 0, 1);
+        sp.visible = true; ret.visible = true;
+        sp.position.set(b.x, b.y);
+        sp.scale.set((1.15 - k * 0.42) * sc * 0.85);
+        sp.rotation = Math.atan2(b.tx - b.sx, -(b.ty - b.sy)) + Math.PI;
+        ret.position.set(b.tx, b.ty);
+        ret.scale.set((0.46 - k * 0.24) * sc);
+        ret.alpha = 0.45 + k * 0.45;
+      } else {
+        sp.visible = false; ret.visible = false;
       }
     }
 
     for (let i = vfxSprites.length - 1; i >= 0; i--) {
       const v = vfxSprites[i];
       v.t += realDt;
-      if (v.shock) {
+      if (v.muzzle) {
+        const k = clamp(v.t / v.dur, 0, 1);
+        v.sp.scale.set((0.55 - k * 0.25) * sc);
+        v.sp.alpha = 1 - k;
+        if (k >= 1) { vfxLayer.removeChild(v.sp); v.sp.destroy(); vfxSprites.splice(i, 1); }
+      } else if (v.shock) {
         const k = clamp(v.t / v.dur, 0, 1);
         const ease = 1 - Math.pow(1 - k, 3);
         v.sp.scale.set(0.15 + ease * v.maxScale);

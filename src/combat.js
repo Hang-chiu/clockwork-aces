@@ -82,12 +82,13 @@
     wheel: null,
     results: null,
     cutscene: null,
+    bombSeq: null,
   };
 
   let W = 430, H = 860, sc = 1;
   let player = null;
   let bullets = [], ebullets = [], enemies = [], crates = [], drops = [], particles = [], texts = [];
-  let techOrbs = [], airstrikes = [];
+  let techOrbs = [], airstrikes = [], bombDrops = [];
   // Render-side event bus (consumed by the PixiJS FX layer each frame)
   const events = [];
   function emit(t, o) { if (events.length < 400) events.push(Object.assign({ t }, o)); }
@@ -147,9 +148,9 @@
     G.partnerCharge = 0.5; G.partnerActiveT = 0; G.partnerShotCd = 0;
     G.switchBannerT = 0; G.alertBannerT = 0; G.clearBannerT = 0;
     G.pinkShotSeq = 0; G.pinkStarCd = 7.5; G.midBossDone = false;
-    G.draft = null; G.wheel = null; G.results = null;
+    G.draft = null; G.wheel = null; G.results = null; G.bombSeq = null;
     bullets = []; ebullets = []; enemies = []; crates = []; drops = []; particles = []; texts = [];
-    techOrbs = []; airstrikes = [];
+    techOrbs = []; airstrikes = []; bombDrops = [];
     player = newPlayer();
     AudioSys.init(); AudioSys.wake(); AudioSys.syncBoss(false);
     startWave(1);
@@ -228,6 +229,7 @@
       x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
       r: (opts.r || (pink ? 7.2 : 5.8)) * sc,
       pink, heartPink: pink && G.pinkShotSeq % 20 === 0, pinkStar: Boolean(opts.pinkStar),
+      style: pink ? "pinkOrb" : (opts.style || "fireball"),
       color: pink ? PAL.PINK : (opts.color || "#ff6242"),
       age: 0, life: opts.life || 7, dead: false,
     };
@@ -296,13 +298,13 @@
       player.frenzyT = Math.max(player.frenzyT, 3.2);
     } else if (pf.id === "joey" && player.stunts % 3 === 0) {
       for (const s of [-1, 1]) {
-        bullets.push({ x: player.x + s * 14 * sc, y: player.y, vx: s * 180 * sc, vy: -580 * sc, r: 7 * sc, dmg: sdmg * 1.2, pierce: 2, hom: true, tint: "#ffd34d", life: 2.5 });
+        bullets.push({ x: player.x + s * 14 * sc, y: player.y, vx: s * 180 * sc, vy: -580 * sc, r: 7 * sc, dmg: sdmg * 1.2, pierce: 2, hom: true, style: "rocket", tint: "#ffd34d", life: 2.5 });
       }
       texts.push({ x: player.x, y: player.y - 38 * sc, text: "★ 雙鑽反擊!", comic: true, life: 0.75, max: 0.75, color: "#ffd34d", vy: -32 });
     } else {
       for (const off of [-0.26, 0, 0.26]) {
         const a = -Math.PI / 2 + off;
-        bullets.push({ x: player.x, y: player.y - 14 * sc, vx: Math.cos(a) * 620 * sc, vy: Math.sin(a) * 620 * sc, r: 6.5 * sc, dmg: sdmg * 0.8, pierce: 1, hom: true, tint: pf.bulletTint, life: 2.2 });
+        bullets.push({ x: player.x, y: player.y - 14 * sc, vx: Math.cos(a) * 620 * sc, vy: Math.sin(a) * 620 * sc, r: 6.5 * sc, dmg: sdmg * 0.8, pierce: 1, hom: true, style: "plasma", tint: pf.bulletTint, life: 2.2 });
       }
     }
     if (b.heartPink) {
@@ -468,16 +470,21 @@
   }
 
   function useBomb() {
-    if (!player || G.state !== "playing" || player.bombs <= 0) return false;
+    if (!player || G.state !== "playing" || player.bombs <= 0 || G.bombSeq) return false;
     player.bombs--;
-    emit("bomb", { x: player.x, y: player.y });
-    player.invuln = Math.max(player.invuln, 1.4);
-    ebullets = [];
-    G.shake = 14; G.flash = 0.45; G.flashColor = "255,245,200";
-    AudioSys.kill(true, G.combo);
-    for (const e of enemies) {
-      if (!e.dead) damageEnemy(e, e.type === "boss" ? 32 : 999);
+    player.invuln = Math.max(player.invuln, 2.3);
+    // Instant panic-save clearing near player while the aircraft performs carpet-bombing
+    for (const eb of ebullets) {
+      if (Math.hypot(eb.x - player.x, eb.y - player.y) <= 145 * sc) eb.dead = true;
     }
+    bombDrops = [];
+    G.bombSeq = { t: 0, dur: 1.32, spawned: 0, nextDrop: 0.16 };
+    G.alertBannerT = Math.max(G.alertBannerT, 1.0);
+    G.alertLabel = "BOMBS AWAY!!";
+    G.shake = Math.max(G.shake, 7);
+    G.flash = 0.22; G.flashColor = "255,240,175";
+    emit("bombStart", { x: player.x, y: player.y });
+    AudioSys.bombLaunch();
     return true;
   }
 
@@ -618,18 +625,21 @@
       const ways = [1, 3, 5, 7][player.spread] || 1;
       const arc = ways === 1 ? 0 : (Math.PI / 16) * (ways - 1);
       const dmg = dmgMult();
+      const mainStyle = player.focusT > 0 || pf.id === "silvanna" || pf.id === "vincent"
+        ? "plasma"
+        : (pf.id === "elsa" || pf.id === "phoenix") ? "flame" : "brass";
       for (let i = 0; i < ways; i++) {
         const a = -Math.PI / 2 - arc / 2 + (ways === 1 ? 0 : (arc * i) / (ways - 1));
         bullets.push({
           x: player.x, y: player.y - 22 * sc,
           vx: Math.cos(a) * 860 * sc, vy: Math.sin(a) * 860 * sc,
-          r: 5.5 * sc, dmg, pierce: player.focusT > 0 ? 2 : 0, tint: pf.bulletTint,
+          r: 5.5 * sc, dmg, pierce: player.focusT > 0 ? 2 : 0, style: mainStyle, tint: pf.bulletTint,
         });
       }
       if (player.frenzyT > 0) {
         for (const s of [-1, 1]) {
           const ca = -Math.PI / 2 + s * 0.28;
-          bullets.push({ x: player.x + s * 18 * sc, y: player.y - 12 * sc, vx: Math.cos(ca) * 900 * sc, vy: Math.sin(ca) * 900 * sc, r: 5 * sc, dmg: dmg * 0.9, pierce: 1, tint: "#ff89c4" });
+          bullets.push({ x: player.x + s * 18 * sc, y: player.y - 12 * sc, vx: Math.cos(ca) * 900 * sc, vy: Math.sin(ca) * 900 * sc, r: 5 * sc, dmg: dmg * 0.9, pierce: 1, style: "flame", tint: "#ff89c4" });
         }
       }
       // Wingmen
@@ -637,7 +647,7 @@
         for (const s of [-1, 1]) {
           const wx = player.x + s * (38 + (slot - 1) * 26) * sc;
           const wy = player.y + (10 + (slot - 1) * 16) * sc;
-          bullets.push({ x: wx, y: wy - 12 * sc, vx: -s * 40 * sc, vy: -860 * sc, r: 4.5 * sc, dmg: dmg * 0.55, fromWing: true, tint: "#ffd34d" });
+          bullets.push({ x: wx, y: wy - 12 * sc, vx: -s * 40 * sc, vy: -860 * sc, r: 4.5 * sc, dmg: dmg * 0.55, fromWing: true, style: "brass", tint: "#ffd34d" });
         }
       }
       AudioSys.shoot();
@@ -687,7 +697,7 @@
         const n = evo.fireworks ? 5 : t.fireworks + 1;
         for (let i = 0; i < n; i++) {
           const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.24;
-          bullets.push({ x: player.x, y: player.y - 16 * sc, vx: Math.cos(a) * 480 * sc, vy: Math.sin(a) * 480 * sc, r: 6.5 * sc, dmg: dmgMult() * (evo.fireworks ? 1.8 : 1.25), hom: true, firework: true, tint: i % 2 ? PAL.PINK : "#ffd34d", life: 2.5 });
+          bullets.push({ x: player.x, y: player.y - 16 * sc, vx: Math.cos(a) * 480 * sc, vy: Math.sin(a) * 480 * sc, r: 6.5 * sc, dmg: dmgMult() * (evo.fireworks ? 1.8 : 1.25), hom: true, firework: true, style: "rocket", tint: i % 2 ? PAL.PINK : "#ffd34d", life: 2.5 });
         }
       }
     }
@@ -783,6 +793,53 @@
     if (G.chalkBannerT > 0) G.chalkBannerT = Math.max(0, G.chalkBannerT - dt);
     if (G.ultCutin) { G.ultCutin.t += dt; if (G.ultCutin.t >= G.ultCutin.dur) G.ultCutin = null; }
 
+    // 3-Act Choreographed Aircraft Carpet-Bombing Sequence
+    if (G.bombSeq && player) {
+      const bs = G.bombSeq;
+      bs.t += dt;
+      while (bs.spawned < 6 && bs.t >= bs.nextDrop) {
+        const side = bs.spawned % 2 === 0 ? -1 : 1;
+        const alive = enemies.filter((e) => !e.dead);
+        const tgt = alive.length ? alive[bs.spawned % alive.length] : null;
+        const tx = tgt ? clamp(tgt.x + rand(-28, 28) * sc, 42 * sc, W - 42 * sc) : clamp((0.18 + (bs.spawned / 5) * 0.64) * W + rand(-22, 22) * sc, 42 * sc, W - 42 * sc);
+        const ty = tgt ? clamp(tgt.y + rand(-18, 24) * sc, 90 * sc, H * 0.62) : rand(H * 0.16, H * 0.48);
+        const sx = player.x + side * 26 * sc;
+        const sy = player.y - 6 * sc;
+        bombDrops.push({ sx, sy, cx: (sx + tx) / 2 + side * 44 * sc, cy: Math.min(sy, ty) - 42 * sc, tx, ty, x: sx, y: sy, t: 0, dur: 0.42, side, idx: bs.spawned, final: bs.spawned === 5 });
+        emit("bombDrop", { x: sx, y: sy, side });
+        AudioSys.bombWhistle();
+        bs.spawned++;
+        bs.nextDrop += 0.07;
+      }
+      if (bs.t >= bs.dur && bombDrops.length === 0) G.bombSeq = null;
+    }
+
+    for (let i = bombDrops.length - 1; i >= 0; i--) {
+      const b = bombDrops[i];
+      b.t += dt;
+      const k = clamp(b.t / b.dur, 0, 1);
+      const u = 1 - k;
+      b.x = u * u * b.sx + 2 * u * k * b.cx + k * k * b.tx;
+      b.y = u * u * b.sy + 2 * u * k * b.cy + k * k * b.ty;
+      if (k >= 1) {
+        for (const eb of ebullets) {
+          if (b.final || Math.hypot(eb.x - b.tx, eb.y - b.ty) <= 185 * sc) eb.dead = true;
+        }
+        for (const e of enemies) {
+          if (!e.dead && (b.final || Math.hypot(e.x - b.tx, e.y - b.ty) <= 220 * sc + e.r)) {
+            damageEnemy(e, e.type === "boss" ? 11 : 999, b.tx, b.ty);
+          }
+        }
+        explode(b.tx, b.ty, "#ff9b38", 16, 48 * sc);
+        G.shake = Math.max(G.shake, b.final ? 18 : 11);
+        G.flash = Math.max(G.flash, b.final ? 0.45 : 0.18);
+        G.flashColor = "255,235,160";
+        emit("bombImpact", { x: b.tx, y: b.ty, final: b.final });
+        AudioSys.kill(true, G.combo);
+        bombDrops.splice(i, 1);
+      }
+    }
+
     if (G.pendingNext) {
       G.pendingNext.t -= dt;
       if (G.pendingNext.t <= 0) {
@@ -839,7 +896,7 @@
         G.partnerShotCd = 0.17;
         const px = clamp(player.x + 56 * sc * Math.sin(G.time * 2.8), 24 * sc, W - 24 * sc);
         const py = clamp(player.y + 18 * sc, 70 * sc, H - 70 * sc);
-        for (const s of [-1, 1]) bullets.push({ x: px + s * 8 * sc, y: py - 14 * sc, vx: s * 40 * sc, vy: -800 * sc, r: 5 * sc, dmg: dmgMult() * 0.9, pierce: 1, fromWing: true, tint: "#ffd34d" });
+        for (const s of [-1, 1]) bullets.push({ x: px + s * 8 * sc, y: py - 14 * sc, vx: s * 40 * sc, vy: -800 * sc, r: 5 * sc, dmg: dmgMult() * 0.9, pierce: 1, fromWing: true, style: "plasma", tint: "#ffd34d" });
       }
     }
 
@@ -903,7 +960,7 @@
               const ways = e.isMini ? 5 : 7 + e.rage * 2;
               const aim = Math.atan2(player.y - e.y, player.x - e.x);
               for (let k = 0; k < ways; k++) {
-                shootEnemyBullet(e.x, e.y + e.r * 0.4, aim + (k - (ways - 1) / 2) * 0.16, (185 + e.rage * 25) * sc);
+                shootEnemyBullet(e.x, e.y + e.r * 0.4, aim + (k - (ways - 1) / 2) * 0.16, (185 + e.rage * 25) * sc, { style: "needle" });
               }
               e.shotCd = Math.max(0.85, 1.45 - e.rage * 0.25);
             }
@@ -913,7 +970,7 @@
               if (Math.random() < 0.45) { e.chargeMax = 0.65; e.chargeT = 0.65; }
               else {
                 const cnt = 6 + e.rage * 2;
-                for (let k = 0; k < cnt; k++) shootEnemyBullet(e.x, e.y, (k / cnt) * TAU + e.t, 165 * sc);
+                for (let k = 0; k < cnt; k++) shootEnemyBullet(e.x, e.y, (k / cnt) * TAU + e.t, 165 * sc, { style: e.rage > 0 ? "gear" : "fireball" });
                 e.shotCd = Math.max(0.95, 1.5 - e.rage * 0.2);
               }
             }
@@ -935,7 +992,8 @@
           if (e.chargeT <= 0) {
             const aim = Math.atan2(player.y - e.y, player.x - e.x);
             const n = e.type === "teapot" ? 3 : 1;
-            for (let k = 0; k < n; k++) shootEnemyBullet(e.x, e.y + e.r * 0.4, aim + (k - (n - 1) / 2) * 0.2, 195 * sc, { pink: e.type === "teapot" && k === 1 });
+            const estyle = (e.type === "bat" || e.type === "dragonfly") ? "needle" : e.type === "warden" ? "gear" : "fireball";
+            for (let k = 0; k < n; k++) shootEnemyBullet(e.x, e.y + e.r * 0.4, aim + (k - (n - 1) / 2) * 0.2, 195 * sc, { pink: e.type === "teapot" && k === 1, style: estyle });
             e.shotCd = rand(1.3, 2.0);
           }
         } else if (e.y > 20 * sc && e.y < H * 0.6) {
@@ -1285,7 +1343,7 @@
   window.CA_COMBAT = {
     G, WHEEL_PRIZES, events, get W() { return W; }, get H() { return H; }, get sc() { return sc; },
     get player() { return player; }, get bullets() { return bullets; }, get ebullets() { return ebullets; },
-    get enemies() { return enemies; }, get crates() { return crates; }, get drops() { return drops; },
+    get enemies() { return enemies; }, get crates() { return crates; }, get drops() { return drops; }, get bombDrops() { return bombDrops; },
     setViewport, startRun, startWave, spawnBoss, shootEnemyBullet, gainXp, openDraft, pickDraft, rerollDraft,
     openLuckyWheel, spinOrCollectWheel, updateWheel, triggerSwitch, triggerUlt, useBomb, damageEnemy, finishRun,
     updatePlaying, renderWorld,
