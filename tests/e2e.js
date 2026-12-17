@@ -1,0 +1,290 @@
+"use strict";
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const ROOT = path.resolve(__dirname, "..");
+
+// Lightweight Canvas2D + DOM + WebAudio Offline/Mock harness for deterministic E2E testing
+function makeCanvasCtx() {
+  const noop = () => {};
+  return new Proxy({
+    measureText: (t) => ({ width: String(t || "").length * 10 }),
+    createLinearGradient: () => ({ addColorStop: noop }),
+    createRadialGradient: () => ({ addColorStop: noop }),
+    getImageData: () => ({ data: new Uint8ClampedArray(16) }),
+    save: noop, restore: noop, beginPath: noop, closePath: noop,
+    moveTo: noop, lineTo: noop, quadraticCurveTo: noop, bezierCurveTo: noop,
+    arc: noop, rect: noop, fillRect: noop, strokeRect: noop, clearRect: noop,
+    fill: noop, stroke: noop, fillText: noop, strokeText: noop, clip: noop,
+    drawImage: noop, translate: noop, rotate: noop, scale: noop, setTransform: noop,
+    setLineDash: noop, roundRect: noop,
+  }, {
+    set(t, k, v) { t[k] = v; return true; },
+    get(t, k) { return k in t ? t[k] : noop; },
+  });
+}
+
+function makeFakeAudioCtx() {
+  const param = () => ({
+    value: 0,
+    setValueAtTime: () => {},
+    linearRampToValueAtTime: () => {},
+    exponentialRampToValueAtTime: () => {},
+    setTargetAtTime: () => {},
+    cancelScheduledValues: () => {},
+    setValueCurveAtTime: () => {},
+  });
+  const node = () => ({
+    connect: () => {}, disconnect: () => {},
+    gain: param(), frequency: param(), Q: param(), detune: param(),
+    start: () => {}, stop: () => {}, buffer: null, loop: false, type: "sine",
+  });
+  return {
+    sampleRate: 32000,
+    currentTime: 0,
+    state: "running",
+    destination: {},
+    resume: () => Promise.resolve(),
+    createGain: node,
+    createOscillator: node,
+    createBiquadFilter: node,
+    createDynamicsCompressor: () => ({
+      connect: () => {}, threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(),
+    }),
+    createBufferSource: node,
+    createBuffer: (ch, len, sr) => {
+      const chans = Array.from({ length: ch }, () => new Float32Array(len));
+      return { numberOfChannels: ch, length: len, sampleRate: sr, getChannelData: (i) => chans[i] };
+    },
+  };
+}
+
+function createHarness(viewW = 430, viewH = 860) {
+  const store = Object.create(null);
+  const ctx = makeCanvasCtx();
+  const canvas = {
+    width: viewW, height: viewH, style: {},
+    getContext: () => ctx,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: viewW, height: viewH }),
+    addEventListener: () => {},
+    setPointerCapture: () => {},
+  };
+  const win = {
+    innerWidth: viewW, innerHeight: viewH, devicePixelRatio: 2,
+    AudioContext: function () { return makeFakeAudioCtx(); },
+    Image: function () { return { complete: true, naturalWidth: 960, naturalHeight: 640 }; },
+    localStorage: {
+      getItem: (k) => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); },
+    },
+    addEventListener: () => {},
+    requestAnimationFrame: () => 1,
+    performance: { now: () => 1000 },
+    Math, Date, Set, Map, JSON, Object, Array, Float32Array, Uint8ClampedArray,
+    Promise, Error, setTimeout, clearTimeout,
+  };
+  win.window = win;
+  win.document = {
+    createElement: (tag) => {
+      if (tag === "canvas") return { width: 320, height: 320, getContext: () => makeCanvasCtx() };
+      return {};
+    },
+    getElementById: (id) => (id === "game" ? canvas : null),
+  };
+
+  vm.createContext(win);
+  for (const f of ["src/data.js", "src/audio.js", "src/art.js", "src/combat.js", "src/ui.js", "src/main.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), win, { filename: f });
+  }
+  return win.__ca;
+}
+
+async function runTests() {
+  console.log("1) Loading headless E2E harness at 430x860...");
+  const app = createHarness(430, 860);
+  const { DATA, AUDIO, COMBAT, UI, updateFrame, renderFrame, onDown, onMove, onUp } = app;
+  const { G } = COMBAT;
+  const { Meta, TECHS, PLUGINS, PILOTS, ACHIEVEMENTS, CHAPTERS, SKINS } = DATA;
+
+  assert.strictEqual(CHAPTERS.length, 10, "Must have 10 story chapters");
+  assert.strictEqual(PILOTS.length, 6, "Must have 6 pilots");
+  assert.ok(ACHIEVEMENTS.length >= 100, "Must have >=100 achievements (got " + ACHIEVEMENTS.length + ")");
+  assert.strictEqual(SKINS.length, 11, "Must have 11 skins");
+
+  // 2) Test Audio DSP ScoreEngine synthesis cleanly
+  console.log("2) Verifying ScoreEngine Main & Boss BGM synthesis...");
+  const fakeCtx = makeFakeAudioCtx();
+  for (const isBoss of [false, true]) {
+    const buf = await windowOrLocalScore(app, fakeCtx, isBoss ? 124 : 114, isBoss);
+    assert.strictEqual(buf.numberOfChannels, 2);
+    assert.ok(buf.length > 32000 * 30, "Buffer length should cover full 64 beats");
+    let peak = 0, sq = 0;
+    const dL = buf.getChannelData(0), dR = buf.getChannelData(1);
+    for (let i = 0; i < dL.length; i += 4) {
+      const a = Math.abs(dL[i]), b = Math.abs(dR[i]);
+      assert.ok(Number.isFinite(a) && Number.isFinite(b), "No NaN/Inf in audio buffer");
+      if (a > peak) peak = a;
+      sq += dL[i] * dL[i];
+    }
+    const rms = Math.sqrt(sq / (dL.length / 4));
+    assert.ok(peak > 0.1 && peak <= 0.99, "Audio peak healthy & not clipped: " + peak);
+    assert.ok(rms > 0.02, "Audio RMS audible: " + rms);
+  }
+
+  // 3) Intro -> Menu -> Patrol claim -> Story Cutscene -> Gameplay
+  console.log("3) Verifying Intro, Patrol, Story Map, Comic Cutscene...");
+  assert.strictEqual(G.state, "intro");
+  renderFrame();
+  updateFrame(0.5);
+  assert.ok(UI.ui.introSkip, "Intro Skip hitbox should be set");
+  onDown(UI.ui.introSkip.x + 5, UI.ui.introSkip.y + 5);
+  assert.strictEqual(G.state, "menu");
+  renderFrame();
+  // Fast-forward patrol timer and claim
+  Meta.patrolAt -= 600000;
+  assert.ok(Meta.patrolPending().pts > 0, "Patrol pending points should accrue");
+  const ptsBefore = Meta.points;
+  onDown(UI.ui.menuPatrol.x + 5, UI.ui.menuPatrol.y + 5);
+  assert.ok(Meta.points > ptsBefore, "Patrol claim should grant points");
+
+  // Enter Story Mode & launch Chapter 1 Cutscene
+  onDown(UI.ui.menuStory.x + 5, UI.ui.menuStory.y + 5);
+  assert.strictEqual(G.state, "story");
+  renderFrame();
+  onDown(UI.ui.storyPlay.x + 5, UI.ui.storyPlay.y + 5);
+  assert.strictEqual(G.state, "cutscene");
+  renderFrame();
+  // Advance comic panels until mission launches
+  for (let i = 0; i < 4 && G.state === "cutscene"; i++) {
+    onDown(UI.ui.cutNext.x + 5, UI.ui.cutNext.y + 5);
+    renderFrame();
+  }
+  assert.strictEqual(G.state, "playing", "Cutscene should transition to active Story combat");
+
+  // 4) Pink bullet / Heart-Pink / Pink Star absorb + Release Vortex + Stunts + Co-Pilot SWITCH!
+  console.log("4) Verifying Hold-Drag / Release Pink Absorb, Heart-Pink, Pink Star, SWITCH!...");
+  const p = COMBAT.player;
+  p.hasDragged = true; // Simulate touch release mode (absorbing)
+  COMBAT.shootEnemyBullet(p.x, p.y - 6, Math.PI / 2, 0, { pink: true, heartPink: true, r: 10 });
+  COMBAT.shootEnemyBullet(p.x, p.y - 6, Math.PI / 2, 0, { pink: true, pinkStar: true, r: 10 });
+  const pinks0 = G.pinks;
+  updateFrame(0.016);
+  assert.strictEqual(G.pinks, pinks0 + 2, "Should absorb both Heart-Pink and Pink Star");
+  assert.ok(p.frenzyT > 0, "Heart-Pink should activate Twin-Drill frenzy");
+
+  // Fill SWITCH and Ult
+  G.partnerCharge = 1.0;
+  assert.strictEqual(COMBAT.triggerSwitch(), true, "SWITCH co-pilot should trigger cleanly");
+  assert.ok(G.partnerActiveT > 0, "Partner active duration should start");
+
+  // 5) Test all 6 Pilots & their Ultimates
+  console.log("5) Verifying all 6 Pilots & Ultimates...");
+  for (const pf of PILOTS) {
+    Meta.pilots.add(pf.id);
+    Meta.selectedPilot = pf.id;
+    COMBAT.startRun("challenge", 1, true);
+    G.ultReady = true; G.ultCharge = 1;
+    assert.strictEqual(COMBAT.triggerUlt(), true, "Ult must fire for " + pf.id);
+    updateFrame(0.03);
+    renderFrame();
+  }
+
+  // 6) Test all 5 Super Tech EVOs + 4 Plug-Ins + XP Draft + Reroll + Lucky Wheel
+  console.log("6) Verifying all 5 Super Tech EVOs, XP Draft, and Lucky Wheel...");
+  COMBAT.startRun("challenge", 1, true);
+  const pl = COMBAT.player;
+  for (const [tKey, tDef] of Object.entries(TECHS)) {
+    pl.tech[tKey] = 3;
+    pl.plugins[tDef.pairPlugin] = 1;
+  }
+  COMBAT.gainXp(999);
+  assert.strictEqual(G.state, "levelup");
+  renderFrame();
+  const prevDraft = JSON.stringify(G.draft.map((d) => d.id));
+  onDown(UI.ui.draftReroll.x + 5, UI.ui.draftReroll.y + 5);
+  assert.strictEqual(G.draftRerolls, 0, "Reroll count decrements cleanly");
+  assert.strictEqual(G.state, "levelup");
+  onDown(UI.ui.draftCards[0].x + 5, UI.ui.draftCards[0].y + 5);
+  assert.strictEqual(G.state, "playing");
+  for (const tKey of Object.keys(TECHS)) assert.ok(pl.evos[tKey], "EVO must unlock for " + tKey);
+
+  // Exercise Lucky Wheel spin & collect
+  COMBAT.openLuckyWheel();
+  assert.strictEqual(G.state, "wheel");
+  renderFrame();
+  onDown(UI.ui.wheelBtn.x + 5, UI.ui.wheelBtn.y + 5); // skip spin
+  assert.strictEqual(G.wheel.done, true);
+  renderFrame();
+  onDown(UI.ui.wheelBtn.x + 5, UI.ui.wheelBtn.y + 5); // collect
+  assert.strictEqual(G.state, "playing");
+
+  // 7) Multi-phase Boss 3-Tier HP Break & Defeat -> CLEAR!! -> Results
+  console.log("7) Verifying 3-Tier Boss Phase Break, Defeat & Results...");
+  COMBAT.startRun("story", 1, true);
+  COMBAT.startWave(5); // Final Boss of Chapter 1
+  const boss = COMBAT.enemies.find((e) => e.type === "boss");
+  assert.ok(boss, "Final wave spawns Boss");
+  boss.entering = false;
+  COMBAT.damageEnemy(boss, boss.maxhp * 0.4);
+  assert.strictEqual(boss.rage, 1, "Phase 2 breaks cleanly");
+  boss.phaseArmorT = 0;
+  COMBAT.damageEnemy(boss, boss.maxhp * 0.35);
+  assert.strictEqual(boss.rage, 2, "Phase 3 breaks cleanly");
+  boss.phaseArmorT = 0;
+  COMBAT.damageEnemy(boss, boss.maxhp);
+  for (let i = 0; i < 45; i++) updateFrame(0.05);
+  assert.strictEqual(G.state, "results");
+  assert.strictEqual(G.results.cleared, true);
+  assert.ok(Meta.chapterStars[1] >= 1, "Story Chapter 1 star saved");
+  renderFrame();
+
+  // 8) Shop (Points + NT$ Modal + Bundles), Hangar, Achievements filter + pagination
+  console.log("8) Verifying Shop NT$ Modal, Hangar, and 108 Achievements filter...");
+  onDown(UI.ui.resMenu.x + 5, UI.ui.resMenu.y + 5);
+  assert.strictEqual(G.state, "menu");
+  renderFrame();
+  onDown(UI.ui.navShop.x + 5, UI.ui.navShop.y + 5);
+  assert.strictEqual(G.state, "shop");
+  renderFrame();
+  // Switch to Premium NT$ Skins tab and open confirmation modal
+  onDown(UI.ui.shopTabs[1].x + 5, UI.ui.shopTabs[1].y + 5);
+  renderFrame();
+  onDown(UI.ui.shopItems[0].x + 5, UI.ui.shopItems[0].y + 5);
+  assert.ok(UI.ui.payModal, "Premium skin opens simulated NT$ modal");
+  renderFrame();
+  onDown(UI.ui.modalConfirm.x + 5, UI.ui.modalConfirm.y + 5);
+  assert.strictEqual(UI.ui.payModal, null);
+  assert.ok(Meta.skins.has(SKINS.find((s) => s.tier === "premium").id), "Simulated purchase unlocks skin");
+
+  // Achievements filter + pagination
+  onDown(UI.ui.navAch.x + 5, UI.ui.navAch.y + 5);
+  assert.strictEqual(G.state, "achievements");
+  renderFrame();
+  onDown(UI.ui.achNext.x + 5, UI.ui.achNext.y + 5);
+  assert.strictEqual(UI.ui.achPage, 1);
+  onDown(UI.ui.achCats[2].x + 5, UI.ui.achCats[2].y + 5);
+  assert.strictEqual(UI.ui.achPage, 0);
+
+  // 9) Desktop 1280x760 responsive layout sanity
+  console.log("9) Verifying desktop 1280x760 responsive viewport...");
+  const desk = createHarness(1280, 760);
+  desk.COMBAT.startRun("challenge", 1, true);
+  for (let i = 0; i < 10; i++) { desk.updateFrame(0.03); desk.renderFrame(); }
+  assert.ok(desk.COMBAT.sc >= 0.78 && desk.COMBAT.sc <= 1.45);
+  assert.ok(desk.UI.buttons.ult.x + desk.UI.buttons.ult.w <= 1280);
+
+  console.log("ALL E2E ASSERTIONS PASSED CLEANLY!");
+}
+
+async function windowOrLocalScore(app, ctx, bpm, boss) {
+  const src = fs.readFileSync(path.join(ROOT, "src/audio.js"), "utf8");
+  const w = { AudioContext: function () { return ctx; }, window: {}, Math, Float32Array, Promise, setTimeout, clearTimeout };
+  w.window = w;
+  vm.createContext(w);
+  vm.runInContext(src, w);
+  return w.CA_AUDIO.ScoreEngine.render(ctx, bpm, boss);
+}
+
+runTests().catch((err) => { console.error(err); process.exit(1); });
