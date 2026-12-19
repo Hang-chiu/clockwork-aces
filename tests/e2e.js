@@ -113,24 +113,24 @@ async function runTests() {
   assert.ok(ACHIEVEMENTS.length >= 100, "Must have >=100 achievements (got " + ACHIEVEMENTS.length + ")");
   assert.strictEqual(SKINS.length, 11, "Must have 11 skins");
 
-  // 2) Test Audio DSP ScoreEngine synthesis cleanly
-  console.log("2) Verifying ScoreEngine Main & Boss BGM synthesis...");
-  const fakeCtx = makeFakeAudioCtx();
-  for (const isBoss of [false, true]) {
-    const buf = await windowOrLocalScore(app, fakeCtx, isBoss ? 124 : 114, isBoss);
-    assert.strictEqual(buf.numberOfChannels, 2);
-    assert.ok(buf.length > 32000 * 30, "Buffer length should cover full 64 beats");
-    let peak = 0, sq = 0;
-    const dL = buf.getChannelData(0), dR = buf.getChannelData(1);
-    for (let i = 0; i < dL.length; i += 4) {
-      const a = Math.abs(dL[i]), b = Math.abs(dR[i]);
-      assert.ok(Number.isFinite(a) && Number.isFinite(b), "No NaN/Inf in audio buffer");
-      if (a > peak) peak = a;
-      sq += dL[i] * dL[i];
-    }
-    const rms = Math.sqrt(sq / (dL.length / 4));
-    assert.ok(peak > 0.1 && peak <= 0.99, "Audio peak healthy & not clipped: " + peak);
-    assert.ok(rms > 0.02, "Audio RMS audible: " + rms);
+  // 2) Verify Howler.js + real CC0 orchestral BGM & recorded SFX assets on disk
+  console.log("2) Verifying Howler.js & real CC0 audio assets...");
+  assert.ok(fs.existsSync(path.join(ROOT, "vendor/howler.min.js")), "vendor/howler.min.js must exist");
+  for (const bgm of ["audio/bgm_adventure.mp3", "audio/bgm_boss.mp3"]) {
+    const st = fs.statSync(path.join(ROOT, bgm));
+    assert.ok(st.size > 100000, bgm + " must be valid studio audio > 100KB (got " + st.size + ")");
+  }
+  const sfxSrc = fs.readFileSync(path.join(ROOT, "src/audio.js"), "utf8");
+  const refs = [...sfxSrc.matchAll(/"(audio\/[^"]+\.mp3)"/g)].map((m) => m[1]);
+  assert.ok(refs.length >= 25, "Expected >= 25 real audio asset references, got " + refs.length);
+  for (const rel of new Set(refs)) {
+    const st = fs.statSync(path.join(ROOT, rel));
+    assert.ok(st.size > 1024, rel + " must exist and be > 1KB (got " + st.size + ")");
+  }
+  AUDIO.init(); AUDIO.wake(); AUDIO.syncScene(0.72); AUDIO.syncBoss(true); AUDIO.syncBoss(false);
+  for (const fn of ["uiClick", "uiBounce", "coinFly", "starStamp", "shoot", "hit", "kill", "pinkAbsorb", "ultActivate", "switchStinger", "alertSiren", "teslaZap", "evoFanfare", "wheelTick", "wheelWin", "barBreak", "clearSlam", "crateBreak", "focusPickup", "pinkStarSpawn", "comicPanel", "bossEnter", "bombLaunch", "bombWhistle", "hurt", "introFanfare"]) {
+    assert.strictEqual(typeof AUDIO[fn], "function", "AudioSys." + fn + " must exist");
+    AUDIO[fn](1);
   }
 
   // 3) Intro -> Menu -> Patrol claim -> Story Cutscene -> Gameplay
@@ -303,15 +303,6 @@ async function runTests() {
   assert.ok(desk.UI.buttons.ult.x + desk.UI.buttons.ult.w <= 1280);
 
   console.log("ALL E2E ASSERTIONS PASSED CLEANLY!");
-}
-
-async function windowOrLocalScore(app, ctx, bpm, boss) {
-  const src = fs.readFileSync(path.join(ROOT, "src/audio.js"), "utf8");
-  const w = { AudioContext: function () { return ctx; }, window: {}, Math, Float32Array, Promise, setTimeout, clearTimeout };
-  w.window = w;
-  vm.createContext(w);
-  vm.runInContext(src, w);
-  return w.CA_AUDIO.ScoreEngine.render(ctx, bpm, boss);
 }
 
 runTests().catch((err) => { console.error(err); process.exit(1); });
