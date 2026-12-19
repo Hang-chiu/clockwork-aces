@@ -1,47 +1,61 @@
 (() => {
   "use strict";
 
-  // Clean 32kHz 1930s Sky-Adventure & Big-Band procedural synthesizer with seamless stereo reverb.
+  // Clean 32kHz Cinematic Sky-Adventure Orchestral Score Engine with Concert Hall stereo reverb.
   const ScoreEngine = (() => {
     const rate = 32000, tau = 2 * Math.PI, size = 2048, mask = size - 1;
-    const sine = new Float32Array(size), tri = new Float32Array(size), warm = new Float32Array(size), bright = new Float32Array(size);
+    const sine = new Float32Array(size), tri = new Float32Array(size), warm = new Float32Array(size);
+    const bright = new Float32Array(size), brass = new Float32Array(size), bow = new Float32Array(size);
     for (let i = 0; i < size; i++) {
       const a = tau * i / size;
       sine[i] = Math.sin(a);
-      warm[i] = 0.72 * Math.sin(a) + 0.28 * Math.sin(a * 2) + 0.11 * Math.sin(a * 3) + 0.04 * Math.sin(a * 4);
-      for (let h = 1; h <= 8; h++) {
+      warm[i] = 0.72 * Math.sin(a) + 0.28 * Math.sin(a * 2) + 0.12 * Math.sin(a * 3) + 0.05 * Math.sin(a * 4);
+      for (let h = 1; h <= 10; h++) {
         if (h & 1) {
           const s = ((h - 1) >> 1) & 1 ? -1 : 1;
           tri[i] += s * (8 / (Math.PI * Math.PI)) * Math.sin(a * h) / (h * h);
         }
-        bright[i] += 0.56 * Math.sin(a * h) / Math.pow(h, 1.28);
+        bright[i] += 0.56 * Math.sin(a * h) / Math.pow(h, 1.24);
+        brass[i] += 0.62 * Math.sin(a * h) / Math.pow(h, 1.08);
+        bow[i] += (h % 2 === 0 ? 0.45 : 0.68) * Math.sin(a * h) / Math.pow(h, 1.18);
       }
     }
     const turn = () => new Promise((r) => setTimeout(r, 0));
-    const secs = { kick: .22, snare: .19, hat: .06, ride: .26, crash: .42, rim: .05 };
+    const secs = { timpani: .72, taiko: .52, snare: .21, cymbal: .95, crash: 1.15, hat: .08 };
     const hz = (m) => 440 * 2 ** ((m - 69) / 12);
-    const swing = (slot, amt) => {
-      const b = Math.floor(slot), mod = ((b % 4) + 4) % 4;
-      if (slot === b) return mod === 2 ? slot + amt : (mod & 1 ? slot + amt * 0.5 : slot);
-      return slot;
-    };
 
-    function drum(v) {
-      const len = Math.round(rate * secs[v]), a = new Float32Array(len);
-      let ph = 0, seed = 294173, prev = 0, lp = 0, hp = 0, amp = 1, sw = 1;
-      const dec = Math.exp(-1 / (rate * { kick: .088, snare: .052, hat: .018, ride: .11, crash: .17, rim: .014 }[v]));
-      const pDec = Math.exp(-1 / (rate * (v === "kick" ? .024 : .014)));
+    function drum(v, midi = 41) {
+      const len = Math.round(rate * (secs[v] || 0.25)), a = new Float32Array(len);
+      let ph = 0, ph2 = 0, seed = 294173, prev = 0, lp = 0, hp = 0, amp = 1, sw = 1;
+      const decT = { timpani: .26, taiko: .19, snare: .062, cymbal: .38, crash: .46, hat: .022 }[v] || 0.08;
+      const dec = Math.exp(-1 / (rate * decT));
+      const pDec = Math.exp(-1 / (rate * (v === "taiko" ? .038 : v === "timpani" ? .045 : .016)));
+      const baseF = hz(midi);
       for (let i = 0; i < len; i++) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         const w = seed / 2147483648 - 1, d = w - prev; prev = w;
-        lp += 0.22 * (w - lp); hp += 0.42 * (d - hp);
-        const end = Math.min(1, (len - i) / (rate * 0.01)), on = Math.min(1, i / (rate * 0.0012));
+        lp += 0.14 * (w - lp); hp += 0.42 * (d - hp);
+        const end = Math.min(1, (len - i) / (rate * 0.02)), on = Math.min(1, i / (rate * 0.0018));
         let out = 0;
-        if (v === "kick") { ph += (52 + 96 * sw) * size / rate; out = 0.9 * sine[ph & mask] + 0.16 * sine[(ph * 2) & mask] + 0.12 * sw * lp; }
-        else if (v === "snare") { ph += (188 + 75 * sw) * size / rate; out = 0.42 * sine[ph & mask] * sw + 0.68 * hp + 0.24 * lp; }
-        else if (v === "hat") { ph += 4200 * size / rate; out = 0.64 * hp + 0.22 * sine[ph & mask] * sine[(ph * 1.47) & mask]; }
-        else if (v === "rim") { ph += 760 * (1 + 0.08 * sw) * size / rate; out = 0.78 * sine[ph & mask] + 0.28 * sine[(ph * 2.4) & mask] + 0.18 * hp; }
-        else { ph += (v === "crash" ? 2900 : 3650) * size / rate; out = 0.50 * hp + 0.30 * sine[ph & mask] * sine[(ph * 1.37) & mask]; }
+        if (v === "timpani") {
+          ph += baseF * (1 + 0.34 * sw) * size / rate;
+          ph2 += baseF * 1.50 * size / rate;
+          out = 0.78 * sine[ph & mask] + 0.24 * sine[ph2 & mask] + 0.26 * lp * sw;
+        } else if (v === "taiko") {
+          ph += (48 + 78 * sw) * size / rate;
+          ph2 += (96 + 44 * sw) * size / rate;
+          out = 0.92 * sine[ph & mask] + 0.28 * warm[ph2 & mask] * sw + 0.34 * lp * (0.25 + 0.75 * sw);
+        } else if (v === "snare") {
+          ph += (195 + 70 * sw) * size / rate;
+          out = 0.34 * sine[ph & mask] * sw + 0.74 * hp + 0.22 * lp;
+        } else if (v === "hat") {
+          ph += 4600 * size / rate;
+          out = 0.56 * hp + 0.18 * sine[ph & mask] * sine[(ph * 1.43) & mask];
+        } else {
+          ph += (v === "crash" ? 2650 : 3400) * size / rate;
+          ph2 += 5120 * size / rate;
+          out = 0.52 * hp + 0.22 * sine[ph & mask] * sine[(ph * 1.37) & mask] + 0.12 * sine[ph2 & mask];
+        }
         a[i] = out * amp * end * on; sw *= pDec; amp *= dec;
       }
       return a;
@@ -50,89 +64,119 @@
     function voice(v, midi, dur) {
       const len = Math.max(1, Math.round(dur * rate)), a = new Float32Array(len);
       const step = hz(midi) * size / rate;
-      const isB = v === "bass", isP = v === "piano", isV = v === "vibe", isH = v === "horn", isS = v === "strings", isL = v === "lead";
-      const atk = Math.max(1, rate * (isB ? .005 : isP ? .004 : isV ? .003 : isL ? .018 : isH ? .028 : .032));
-      const rel = Math.max(1, rate * (isB ? .035 : isP ? .045 : .045));
-      const tail = Math.exp(-1 / (rate * (isB ? .24 : isP ? .28 : .42)));
-      let p1 = 0, p2 = 137, vp = 0, f1 = 0, f2 = 0, seed = 419283;
-      const vr = (isL ? 5.2 : 4.6) * size / rate;
+      const isCB = v === "contrabass", isSp = v === "spiccato", isSt = v === "strings";
+      const isHn = v === "horn", isTp = v === "trumpet", isHp = v === "harp";
+      const atk = Math.max(1, rate * (isHp ? .003 : isSp ? .008 : isCB ? .018 : isTp ? .026 : isHn ? .042 : .065));
+      const rel = Math.max(1, rate * (isSp ? .045 : isHp ? .09 : .085));
+      let p1 = 0, p2 = 211, p3 = 613, vp = 0, f1 = 0, f2 = 0, seed = 419283;
+      const vr = (isTp ? 5.4 : isHn ? 4.4 : 4.8) * size / rate;
       for (let i = 0; i < len; i++) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        const n = (seed / 2147483648 - 1) * 0.025, t = i / len;
-        const scoop = isL ? (1 - 0.015 * Math.exp(-i / (rate * 0.024))) : 1;
-        const vib = (isL || isS) && t > 0.25 ? 0.0042 * Math.min(1, (t - 0.25) * 3.2) : 0;
+        const n = (seed / 2147483648 - 1) * 0.028;
+        const t = i / len;
+        const scoop = (isHn || isTp) ? (1 - 0.014 * Math.exp(-i / (rate * 0.032))) : 1;
+        const vib = (isSt || isTp || isHn) && t > 0.24 ? (isTp ? 0.0045 : 0.0034) * Math.min(1, (t - 0.24) * 3.0) : 0;
         vp += vr;
         const cs = step * scoop * (1 + vib * sine[vp & mask]);
-        p1 += cs; p2 += cs * (isS ? 1.0035 : isH ? 1.002 : isB ? 2.0 : 4.0);
-        let raw = 0, cut = 0.32, amp = 1;
-        if (isB) { const pl = Math.exp(-i / (rate * 0.026)); raw = 0.84 * sine[p1 & mask] + 0.2 * sine[p2 & mask] + 0.14 * warm[p1 & mask] * pl; cut = 0.16 + 0.22 * pl; }
-        else if (isP) { const ch = Math.exp(-i / (rate * 0.032)); raw = 0.64 * warm[p1 & mask] + 0.28 * sine[p1 & mask] + 0.16 * sine[(p1 * 2) & mask] * ch; cut = 0.18 + 0.35 * ch; }
-        else if (isV) { const m = Math.exp(-i / (rate * 0.02)); raw = 0.84 * sine[p1 & mask] + 0.18 * sine[p2 & mask] * m; cut = 0.42; amp = Math.exp(-i / (rate * 0.24)); }
-        else if (isH) { const sw = Math.exp(-i / (rate * 0.08)); raw = 0.66 * warm[p1 & mask] + 0.26 * warm[p2 & mask] + 0.18 * bright[p1 & mask] * sw; cut = 0.22 + 0.22 * sw; }
-        else if (isS) { raw = 0.56 * bright[p1 & mask] + 0.44 * warm[p2 & mask]; cut = 0.26 + 0.16 * Math.sin(t * Math.PI); }
-        else { const on = Math.exp(-i / (rate * 0.04)); raw = 0.52 * tri[p1 & mask] + 0.36 * warm[p1 & mask] + 0.22 * bright[p1 & mask] * (0.45 + 0.55 * on) + n * on; cut = 0.28 + 0.28 * on; }
-        f1 += cut * (raw - f1); f2 += Math.min(0.65, cut * 1.35) * (f1 - f2);
-        let s = Math.min(1, i / atk) * Math.min(1, (len - i) / rel) * amp * f2;
-        if (isB || isP) s *= (0.32 + 0.68 * Math.pow(tail, i * 0.48));
-        a[i] = s;
+        p1 += cs;
+        p2 += cs * (isSt ? 1.0048 : isHn ? 1.0024 : isTp ? 1.0018 : isSp ? 1.0038 : isCB ? 0.5 : 2.0);
+        p3 += cs * (isSt ? 0.9956 : 1.001);
+        let raw = 0, cut = 0.28, amp = 1;
+        if (isCB) {
+          const on = Math.exp(-i / (rate * 0.045));
+          raw = 0.72 * sine[p1 & mask] + 0.36 * warm[p1 & mask] + 0.24 * bow[p1 & mask] * (0.4 + 0.6 * on) + 0.16 * sine[p2 & mask];
+          cut = 0.14 + 0.18 * on;
+        } else if (isSp) {
+          const dec = Math.exp(-i / (rate * 0.068));
+          const rosin = Math.exp(-i / (rate * 0.014));
+          raw = 0.58 * bow[p1 & mask] + 0.42 * bow[p2 & mask] + n * 2.2 * rosin;
+          cut = 0.16 + 0.40 * dec;
+          amp = 0.14 + 0.86 * dec;
+        } else if (isSt) {
+          const swell = 0.62 + 0.38 * Math.sin(t * Math.PI);
+          raw = 0.42 * bow[p1 & mask] + 0.34 * bow[p2 & mask] + 0.30 * bow[p3 & mask];
+          cut = 0.18 + 0.24 * swell;
+          amp = swell;
+        } else if (isHn) {
+          const sw = 0.5 + 0.5 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
+          const lip = Math.exp(-i / (rate * 0.048));
+          raw = 0.60 * brass[p1 & mask] + 0.36 * warm[p2 & mask] + n * 1.4 * lip;
+          cut = 0.16 + 0.26 * (0.45 + 0.55 * sw);
+        } else if (isTp) {
+          const bite = Math.exp(-i / (rate * 0.036));
+          raw = 0.66 * brass[p1 & mask] + 0.28 * bright[p2 & mask] + n * 1.6 * bite;
+          cut = 0.26 + 0.34 * (0.55 + 0.45 * bite);
+        } else {
+          // Orchestral Harp / Celesta
+          const pl = Math.exp(-i / (rate * 0.22));
+          raw = 0.78 * sine[p1 & mask] + 0.24 * tri[p1 & mask] + 0.16 * sine[p2 & mask] * pl;
+          cut = 0.44;
+          amp = Math.exp(-i / (rate * 0.34));
+        }
+        f1 += cut * (raw - f1); f2 += Math.min(0.68, cut * 1.32) * (f1 - f2);
+        a[i] = Math.min(1, i / atk) * Math.min(1, (len - i) / rel) * amp * f2;
       }
       return a;
     }
 
+    // MAIN THEME: 136 BPM Cinematic Sky-Adventure (D Minor -> F Major / Bb -> A7 heroic loop)
     const mainChords = [
-      { b: 36, p: [64, 67, 71, 74] }, { b: 45, p: [60, 64, 67, 72] }, { b: 38, p: [60, 64, 65, 69] }, { b: 43, p: [59, 64, 65, 69] },
-      { b: 40, p: [62, 64, 67, 71] }, { b: 45, p: [60, 64, 67, 72] }, { b: 38, p: [60, 64, 65, 69] }, { b: 43, p: [59, 64, 65, 69] },
-      { b: 41, p: [60, 64, 69, 72] }, { b: 41, p: [62, 67, 71, 74] }, { b: 40, p: [62, 64, 67, 71] }, { b: 45, p: [61, 64, 67, 69] },
-      { b: 38, p: [60, 64, 65, 69] }, { b: 43, p: [59, 64, 65, 69] }, { b: 36, p: [60, 64, 67, 74] }, { b: 43, p: [60, 62, 65, 69] },
+      { b: 38, s: [50, 57, 62, 65] }, { b: 34, s: [46, 53, 58, 62] }, { b: 36, s: [48, 55, 60, 64] }, { b: 38, s: [50, 57, 62, 65] }, // Dm Bb C Dm
+      { b: 38, s: [50, 57, 62, 65] }, { b: 34, s: [46, 53, 58, 62] }, { b: 43, s: [50, 55, 58, 62] }, { b: 33, s: [45, 52, 57, 61] }, // Dm Bb Gm A7
+      { b: 34, s: [46, 53, 57, 62] }, { b: 36, s: [48, 55, 60, 64] }, { b: 38, s: [50, 57, 62, 65] }, { b: 33, s: [45, 52, 57, 60] }, // BbMaj7 C Dm Am
+      { b: 34, s: [46, 53, 58, 62] }, { b: 36, s: [48, 55, 60, 64] }, { b: 43, s: [50, 55, 58, 62] }, { b: 33, s: [45, 52, 57, 61] }, // Bb C Gm A7
     ];
+    // Heroic leaping 5th & rising sky-adventure horn/trumpet motif
     const mainMel = [
-      [[0, 79, 2.5], [3, 76, 1.5], [4, 72, 2.5], [8, 74, 2.5], [12, 76, 3.2]],
-      [[0, 79, 2.5], [3, 81, 1.5], [4, 76, 3.2], [10, 74, 2.0], [12, 72, 3.2]],
-      [[0, 74, 2.5], [3, 76, 1.5], [4, 77, 2.5], [8, 76, 2.5], [12, 74, 3.2]],
-      [[0, 76, 2.5], [4, 74, 2.5], [8, 71, 2.8], [12, 74, 2.8]],
-      [[0, 79, 2.5], [3, 76, 1.5], [4, 79, 2.5], [8, 83, 2.5], [12, 79, 3.2]],
-      [[0, 81, 2.5], [3, 79, 1.5], [4, 76, 3.2], [10, 72, 2.2], [12, 76, 3.2]],
-      [[0, 77, 2.5], [3, 76, 1.5], [4, 74, 2.5], [8, 72, 2.5], [12, 74, 3.2]],
-      [[0, 76, 3.2], [4, 74, 3.2], [8, 72, 5.2]],
-      [[0, 81, 2.5], [3, 81, 1.5], [4, 84, 2.8], [8, 81, 2.5], [12, 79, 3.2]],
-      [[0, 83, 2.5], [3, 81, 1.5], [4, 79, 2.8], [8, 74, 2.5], [12, 79, 3.2]],
-      [[0, 79, 2.5], [3, 76, 1.5], [4, 83, 2.8], [8, 81, 2.5], [12, 79, 3.2]],
-      [[0, 79, 2.5], [4, 76, 2.5], [8, 73, 2.8], [12, 76, 3.0]],
-      [[0, 77, 2.5], [3, 76, 1.5], [4, 74, 2.5], [8, 76, 2.5], [12, 77, 3.2]],
-      [[0, 79, 2.5], [3, 81, 1.5], [4, 83, 2.8], [8, 79, 2.5], [12, 74, 3.2]],
-      [[0, 76, 3.5], [4, 79, 3.5], [8, 84, 5.5]],
-      [[4, 79, 2.5], [8, 76, 2.5], [12, 74, 2.8]],
+      [[0, 62, 4.0], [4, 69, 4.0], [8, 70, 2.0], [10, 69, 2.0], [12, 65, 3.8]],
+      [[0, 67, 4.0], [4, 65, 2.0], [6, 62, 2.0], [8, 69, 7.6]],
+      [[0, 72, 4.0], [4, 70, 2.0], [6, 69, 2.0], [8, 67, 4.0], [12, 64, 3.8]],
+      [[0, 65, 4.0], [4, 69, 4.0], [8, 74, 7.6]],
+      [[0, 74, 4.0], [4, 72, 2.0], [6, 70, 2.0], [8, 69, 4.0], [12, 65, 3.8]],
+      [[0, 67, 4.0], [4, 69, 4.0], [8, 70, 4.0], [12, 74, 3.8]],
+      [[0, 74, 4.0], [4, 70, 2.0], [6, 67, 2.0], [8, 70, 4.0], [12, 74, 3.8]],
+      [[0, 73, 6.0], [6, 69, 2.0], [8, 76, 7.6]],
+      [[0, 77, 4.0], [4, 74, 2.0], [6, 70, 2.0], [8, 74, 4.0], [12, 77, 3.8]],
+      [[0, 79, 4.0], [4, 76, 2.0], [6, 72, 2.0], [8, 76, 7.6]],
+      [[0, 81, 4.0], [4, 77, 2.0], [6, 74, 2.0], [8, 74, 4.0], [12, 76, 3.8]],
+      [[0, 76, 4.0], [4, 72, 4.0], [8, 69, 7.6]],
+      [[0, 74, 4.0], [4, 70, 2.0], [6, 74, 2.0], [8, 77, 4.0], [12, 74, 3.8]],
+      [[0, 76, 4.0], [4, 72, 2.0], [6, 76, 2.0], [8, 79, 7.6]],
+      [[0, 79, 4.0], [4, 77, 2.0], [6, 74, 2.0], [8, 70, 4.0], [12, 74, 3.8]],
+      [[0, 73, 4.0], [4, 76, 4.0], [8, 81, 7.6]],
     ];
+
+    // BOSS THEME: 148 BPM High-Stakes Blockbuster Action (E Minor / Phrygian-Harmonic Minor)
     const bossChords = [
-      { b: 45, p: [60, 64, 67, 71] }, { b: 41, p: [60, 64, 69, 72] }, { b: 38, p: [60, 64, 65, 69] }, { b: 40, p: [59, 62, 64, 68] },
-      { b: 45, p: [60, 64, 67, 71] }, { b: 43, p: [59, 62, 64, 67] }, { b: 41, p: [60, 64, 69, 72] }, { b: 40, p: [59, 62, 64, 68] },
-      { b: 38, p: [60, 64, 65, 69] }, { b: 45, p: [60, 64, 67, 72] }, { b: 47, p: [59, 62, 65, 69] }, { b: 40, p: [59, 62, 64, 68] },
-      { b: 41, p: [60, 64, 69, 72] }, { b: 43, p: [59, 62, 64, 67] }, { b: 45, p: [60, 64, 67, 71] }, { b: 40, p: [59, 62, 64, 68] },
+      { b: 40, s: [52, 55, 59, 64] }, { b: 36, s: [48, 52, 55, 60] }, { b: 41, s: [48, 53, 57, 60] }, { b: 35, s: [47, 51, 54, 59] }, // Em C F B7
+      { b: 40, s: [52, 55, 59, 64] }, { b: 43, s: [50, 55, 59, 62] }, { b: 46, s: [50, 53, 58, 62] }, { b: 35, s: [47, 51, 54, 59] }, // Em G Bb B7
+      { b: 45, s: [52, 57, 60, 64] }, { b: 40, s: [52, 55, 59, 64] }, { b: 41, s: [48, 53, 57, 60] }, { b: 35, s: [47, 51, 54, 59] }, // Am Em F B7
+      { b: 36, s: [48, 52, 55, 60] }, { b: 38, s: [50, 54, 57, 62] }, { b: 40, s: [52, 55, 59, 64] }, { b: 35, s: [47, 51, 54, 59] }, // C D Em B7
     ];
     const bossMel = [
-      [[0, 81, 2.2], [4, 76, 1.8], [6, 79, 1.8], [8, 81, 2.4], [12, 76, 2.8]],
-      [[0, 77, 2.2], [4, 76, 1.8], [6, 72, 1.8], [8, 77, 2.4], [12, 76, 2.8]],
-      [[0, 74, 2.2], [4, 76, 1.8], [6, 77, 1.8], [8, 81, 2.4], [12, 79, 2.8]],
-      [[0, 76, 3.0], [4, 74, 2.2], [8, 71, 2.8], [12, 76, 2.8]],
-      [[0, 81, 2.2], [4, 83, 1.8], [6, 84, 2.2], [10, 83, 2.0], [12, 81, 2.8]],
-      [[0, 79, 2.2], [4, 81, 1.8], [6, 83, 2.2], [10, 79, 2.0], [12, 76, 2.8]],
-      [[0, 77, 2.2], [4, 76, 1.8], [6, 77, 1.8], [8, 81, 2.6], [12, 77, 2.8]],
-      [[0, 76, 2.6], [4, 80, 2.8], [8, 83, 5.2]],
-      [[0, 81, 2.2], [3, 84, 1.6], [6, 81, 2.0], [8, 77, 2.4], [12, 76, 2.8]],
-      [[0, 79, 2.2], [3, 81, 1.6], [6, 76, 2.0], [8, 72, 2.4], [12, 76, 2.8]],
-      [[0, 74, 2.2], [4, 77, 2.2], [8, 81, 2.4], [12, 77, 2.8]],
-      [[0, 76, 2.8], [4, 80, 2.8], [8, 83, 5.2]],
-      [[0, 81, 2.2], [4, 79, 1.8], [6, 77, 2.0], [8, 76, 2.4], [12, 77, 2.8]],
-      [[0, 79, 2.2], [4, 81, 1.8], [6, 83, 2.0], [8, 84, 2.6], [12, 79, 2.8]],
-      [[0, 81, 3.2], [4, 83, 2.8], [8, 84, 5.2]],
-      [[0, 83, 2.6], [4, 80, 2.6], [8, 76, 4.8]],
+      [[0, 76, 3.0], [3, 79, 1.5], [6, 76, 2.0], [8, 83, 4.0], [12, 79, 3.8]],
+      [[0, 79, 3.0], [3, 76, 1.5], [6, 72, 2.0], [8, 76, 4.0], [12, 79, 3.8]],
+      [[0, 77, 3.0], [3, 81, 1.5], [6, 77, 2.0], [8, 76, 4.0], [12, 72, 3.8]],
+      [[0, 75, 4.0], [4, 71, 2.0], [6, 75, 2.0], [8, 78, 7.4]],
+      [[0, 76, 2.5], [3, 79, 1.5], [6, 83, 2.0], [8, 84, 4.0], [12, 83, 3.8]],
+      [[0, 83, 3.0], [3, 81, 1.5], [6, 79, 2.0], [8, 76, 4.0], [12, 74, 3.8]],
+      [[0, 74, 3.0], [3, 77, 1.5], [6, 82, 2.0], [8, 81, 4.0], [12, 77, 3.8]],
+      [[0, 78, 3.5], [4, 75, 3.5], [8, 83, 7.6]],
+      [[0, 81, 3.0], [3, 84, 1.5], [6, 81, 2.0], [8, 80, 4.0], [12, 76, 3.8]],
+      [[0, 79, 3.0], [3, 83, 1.5], [6, 79, 2.0], [8, 76, 4.0], [12, 71, 3.8]],
+      [[0, 77, 3.0], [3, 76, 1.5], [6, 72, 2.0], [8, 77, 4.0], [12, 81, 3.8]],
+      [[0, 78, 3.5], [4, 83, 3.5], [8, 87, 7.4]],
+      [[0, 84, 3.0], [3, 79, 1.5], [6, 84, 2.0], [8, 83, 4.0], [12, 79, 3.8]],
+      [[0, 86, 3.0], [3, 81, 1.5], [6, 86, 2.0], [8, 84, 4.0], [12, 81, 3.8]],
+      [[0, 88, 6.0], [6, 83, 2.0], [8, 88, 7.4]],
+      [[0, 87, 4.0], [4, 83, 4.0], [8, 78, 7.4]],
     ];
 
     function reverb(L, R, frames) {
-      const dL = [919, 1187, 1481, 1789], dR = [967, 1231, 1523, 1847], g = [0.43, 0.39, 0.36, 0.33];
+      const dL = [1187, 1523, 1949, 2411], dR = [1237, 1579, 2017, 2477], g = [0.46, 0.42, 0.39, 0.36];
       const cL = dL.map((d) => new Float32Array(d)), cR = dR.map((d) => new Float32Array(d));
       const iL = [0, 0, 0, 0], iR = [0, 0, 0, 0];
-      const warmN = Math.min(frames, 12800);
+      const warmN = Math.min(frames, 16000);
       for (let w = frames - warmN; w < frames; w++) {
         for (let k = 0; k < 4; k++) {
           cL[k][iL[k]] = L[w] + cL[k][iL[k]] * g[k]; cR[k][iR[k]] = R[w] + cR[k][iR[k]] * g[k];
@@ -148,55 +192,100 @@
           wL += oL; wR += oR;
           if (++iL[k] === dL[k]) iL[k] = 0; if (++iR[k] === dR[k]) iR[k] = 0;
         }
-        lpL += 0.34 * (wL * 0.22 + wR * 0.04 - lpL);
-        lpR += 0.34 * (wR * 0.22 + wL * 0.04 - lpR);
-        L[i] = Math.tanh((L[i] * 0.9 + lpL * 0.18) * 1.04) * 0.86;
-        R[i] = Math.tanh((R[i] * 0.9 + lpR * 0.18) * 1.04) * 0.86;
+        lpL += 0.28 * (wL * 0.23 + wR * 0.05 - lpL);
+        lpR += 0.28 * (wR * 0.23 + wL * 0.05 - lpR);
+        L[i] = Math.tanh((L[i] * 0.84 + lpL * 0.24) * 1.08) * 0.86;
+        R[i] = Math.tanh((R[i] * 0.84 + lpR * 0.24) * 1.08) * 0.86;
       }
     }
 
     async function render(ctx, bpm, boss) {
       const beat = 60 / bpm, step = beat / 4, bars = 16, frames = Math.round(rate * beat * 4 * bars);
       const buf = ctx.createBuffer(2, frames, rate), L = buf.getChannelData(0), R = buf.getChannelData(1), cache = new Map();
-      const chords = boss ? bossChords : mainChords, mel = boss ? bossMel : mainMel, sw = boss ? 0.1 : 0.22;
+      const chords = boss ? bossChords : mainChords, mel = boss ? bossMel : mainMel;
       let bar = 0;
-      const put = (v, slot, m, span, gain, pan = 0, useSw = true) => {
+      const put = (v, slot, m, span, gain, pan = 0) => {
         const key = v + "/" + m + "/" + Math.round(span * 10);
         let note = cache.get(key);
-        if (!note) { note = secs[v] ? drum(v) : voice(v, m, step * span); cache.set(key, note); }
-        let j = Math.round((bar * 16 + (useSw ? swing(slot, sw) : slot)) * step * rate) % frames;
+        if (!note) { note = secs[v] ? drum(v, m) : voice(v, m, step * span); cache.set(key, note); }
+        let j = Math.round((bar * 16 + slot) * step * rate) % frames;
         if (j < 0) j += frames;
-        const lv = gain * (boss ? 0.88 : 0.96), gl = lv * Math.sqrt((1 - pan) * 0.5), gr = lv * Math.sqrt((1 + pan) * 0.5);
+        const lv = gain * (boss ? 0.84 : 0.88);
+        const gl = lv * Math.sqrt((1 - pan) * 0.5), gr = lv * Math.sqrt((1 + pan) * 0.5);
         for (let i = 0; i < note.length; i++) { L[j] += gl * note[i]; R[j] += gr * note[i]; if (++j === frames) j = 0; }
       };
       await turn();
       for (; bar < bars; bar++) {
         const ch = chords[bar], sec = bar >> 2, fill = bar === 7 || bar === 15;
+        // Layer 1: Orchestral Percussion (Taiko, Tuned Timpani, Adventure Snare, Suspended Cymbal)
         if (boss) {
-          for (const k of [0, 4, 6, 8, 12, 14]) put("kick", k, 0, 0, k === 0 || k === 8 ? 0.56 : 0.42, -0.02, false);
-          put("snare", 4, 0, 0, 0.36, 0.06, false); put("snare", 12, 0, 0, 0.38, 0.06, false);
-          for (let k = 0; k < 16; k += 2) put("hat", k, 0, 0, k % 4 === 2 ? 0.18 : 0.12, 0.22, false);
+          for (const k of [0, 3, 6, 8, 11, 14]) put("taiko", k, 0, 0, k === 0 || k === 8 ? 0.42 : 0.28, -0.06);
+          for (const k of [0, 6, 8, 14]) put("timpani", k, ch.b, 0, 0.34, -0.18);
+          for (const k of [4, 12]) put("snare", k, 0, 0, 0.24, 0.14);
+          for (let k = 0; k < 16; k += 2) put("hat", k, 0, 0, 0.08, 0.26);
         } else {
-          for (const k of [0, 8, 10]) put("kick", k, 0, 0, k === 0 ? 0.54 : 0.38, -0.02);
-          put("snare", 4, 0, 0, 0.27, 0.08); put("snare", 12, 0, 0, 0.29, 0.08);
-          for (const k of [0, 4, 6, 8, 12, 14]) put(sec >= 2 ? "ride" : "hat", k, 0, 0, k % 4 === 0 ? 0.16 : 0.13, 0.24);
+          put("taiko", 0, 0, 0, sec >= 2 ? 0.38 : 0.28, -0.04);
+          if (sec >= 1) put("taiko", 8, 0, 0, 0.26, -0.04);
+          put("timpani", 0, ch.b, 0, 0.30, -0.18);
+          put("timpani", 6, ch.b + 7, 0, sec >= 1 ? 0.20 : 0.14, 0.18);
+          if (sec >= 1) { put("snare", 4, 0, 0, sec >= 2 ? 0.18 : 0.12, 0.12); put("snare", 12, 0, 0, sec >= 2 ? 0.18 : 0.12, 0.12); }
         }
-        if (bar === 0 || bar === 8) put("crash", 0, 0, 0, boss ? 0.22 : 0.18, -0.26, false);
-        if (fill) for (const [k, g] of [[10, .16], [12, .2], [14, .24], [15, .22]]) put(bar === 15 && boss ? "snare" : "rim", k, 0, 0, g, (k - 12) * .12, false);
+        if (bar === 0 || bar === 8 || bar === 12) put("crash", 0, 0, 0, boss ? 0.22 : 0.18, -0.22);
+        if (bar === 7 || bar === 15) put("cymbal", 8, 0, 0, 0.16, 0.22);
+        if (fill) {
+          for (const [k, g] of [[8, .16], [10, .20], [12, .25], [13, .27], [14, .30], [15, .32]]) {
+            put("timpani", k, ch.b + (k >= 12 ? 7 : 0), 0, g, (k - 12) * 0.08);
+            put("snare", k, 0, 0, g * 0.65, 0.12);
+          }
+        }
+
+        // Layer 2: Deep Contrabass + Tuba anchor
+        put("contrabass", 0, ch.b, boss ? 7.8 : 7.8, boss ? 0.38 : 0.34, -0.04);
+        put("contrabass", 8, ch.b, 7.6, boss ? 0.36 : 0.30, -0.04);
+
+        // Layer 3: Driving Spiccato String Ostinato (relentless adventure propulsion!)
+        const ostStep = boss ? 1 : 2;
+        for (let k = 0; k < 16; k += ostStep) {
+          const acc = k % 4 === 0 ? 1.0 : 0.66;
+          const m = ch.s[(k / ostStep) % 3];
+          put("spiccato", k, m + (boss && k % 2 === 1 ? 12 : 0), boss ? 1.2 : 1.7, (boss ? 0.16 : sec >= 1 ? 0.17 : 0.14) * acc, (k % 4 === 0 ? -0.32 : 0.28));
+        }
+
+        // Layer 4: Wide Lush Orchestral String Pad (pure background harmony layer)
+        if (sec >= 1 || boss) {
+          ch.s.forEach((m, idx) => put("strings", 0, m + (idx >= 2 ? 12 : 0), 15.6, (sec >= 2 ? 0.085 : 0.065), (idx - 1.5) * 0.28));
+        }
+
+        // Layer 5: Sparkling Harp / Celesta Arpeggios (sky-vista magic in main theme!)
+        if (!boss && (sec === 0 || sec === 2)) {
+          for (let k = 0; k < 16; k += 2) {
+            put("harp", k, ch.s[(k >> 1) % ch.s.length] + 24, 3.5, 0.075, (k % 4 === 0 ? -0.36 : 0.36));
+          }
+        }
+
+        // Layer 6: Heroic Brass Stabs (aggressive horn answers in Boss / Climax!)
         if (boss) {
-          for (let b = 0; b < 4; b++) { put("bass", b * 4, ch.b, 2.2, b === 0 ? 0.58 : 0.48, -0.04, false); put("bass", b * 4 + 2, ch.b + 12, 1.4, 0.34, 0.04, false); }
-        } else {
-          put("bass", 0, ch.b, 3.6, 0.58, -0.05); put("bass", 4, ch.b + 12, 2.0, 0.36, -0.03);
-          put("bass", 6, ch.b + 7, 2.2, 0.38, -0.04); put("bass", 8, ch.b, 3.4, 0.52, -0.05); put("bass", 12, ch.b + 7, 2.8, 0.44, -0.04);
+          for (const k of [0, 6, 12]) ch.s.slice(0, 3).forEach((m, t) => put("horn", k, m, 2.2, 0.085, (t - 1) * 0.24));
+        } else if (sec === 3) {
+          for (const k of [0, 8]) ch.s.slice(0, 3).forEach((m, t) => put("horn", k, m, 3.2, 0.08, (t - 1) * 0.24));
         }
-        for (const k of (boss ? [0, 4, 8, 12] : [0, 6, 10])) {
-          ch.p.forEach((m, t) => put(boss ? "strings" : "piano", k, m, k === 0 ? 3.8 : 2.2, k === 0 ? 0.14 : 0.11, (t - 1.5) * 0.2, !boss));
-        }
-        if (!boss && sec >= 1) ch.p.forEach((m, t) => { if (sec === 2 || bar % 2 === 0) put("horn", 0, m, 6.5, sec === 2 ? 0.095 : 0.075, (t - 1.5) * 0.24); put("vibe", 2 + t * 3, m + 12, 2.4, sec === 2 ? 0.11 : 0.07, t % 2 ? -0.35 : 0.35); });
-        else if (boss && sec >= 1) ch.p.forEach((m, t) => put("horn", 0, m, 5.5, 0.095, (t - 1.5) * 0.26, false));
+
+        // Layer 7: Lead Melody (Unison-that-is-not-unison: Horn -> Horn+Strings -> Trumpet+High Strings!)
         for (const [k, m, sp] of mel[bar]) {
-          put("lead", k, m, sp, boss ? 0.25 : 0.24, -0.04, !boss);
-          if (sec === 2 && !boss) put("vibe", k, m, sp * 0.9, 0.075, 0.18, true);
+          if (boss) {
+            put("trumpet", k, m, sp, 0.20, 0.05);
+            put("horn", k, m - 12, sp * 0.96, 0.14, -0.14);
+            if (sec >= 1) put("strings", k, m, sp * 1.04, 0.11, -0.22);
+          } else if (sec === 0) {
+            put("horn", k, m, sp, 0.23, -0.05);
+          } else if (sec === 1) {
+            put("horn", k, m, sp, 0.19, -0.08);
+            put("strings", k, m + 12, sp * 1.03, 0.10, 0.18);
+          } else {
+            put("trumpet", k, m, sp, 0.19, 0.06);
+            put("horn", k, m - 12, sp, 0.14, -0.16);
+            put("strings", k, m + 12, sp * 1.04, 0.11, 0.24);
+          }
         }
         await turn();
       }
@@ -225,7 +314,7 @@
 
       this.sfx = this.ctx.createGain(); this.sfx.gain.value = 0.88; this.sfx.connect(this.master);
       this.sceneGain = this.ctx.createGain(); this.sceneGain.gain.value = 0.65; this.sceneGain.connect(this.master);
-      this.music = this.ctx.createGain(); this.music.gain.value = 0.48; this.music.connect(this.sceneGain);
+      this.music = this.ctx.createGain(); this.music.gain.value = 0.58; this.music.connect(this.sceneGain);
       this.mainGain = this.ctx.createGain(); this.mainGain.gain.value = 1; this.mainGain.connect(this.music);
       this.bossGain = this.ctx.createGain(); this.bossGain.gain.value = 0; this.bossGain.connect(this.music);
       this.startBgm(false); this.startBgm(true);
@@ -239,7 +328,7 @@
       if (!this.ctx) return;
       if (boss ? (this.bossSrc || this.loadingBoss) : (this.mainSrc || this.loadingMain)) return;
       if (boss) this.loadingBoss = true; else this.loadingMain = true;
-      ScoreEngine.render(this.ctx, this.bpm, boss).then((buf) => {
+      ScoreEngine.render(this.ctx, boss ? 148 : 136, boss).then((buf) => {
         if (!this.ctx) return;
         const src = this.ctx.createBufferSource();
         src.buffer = buf; src.loop = true;
