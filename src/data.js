@@ -226,6 +226,14 @@
     stats: store.json("stats", { kills: 0, pinks: 0, drafts: 0, bosses: 0, maxWave: 0, evos: 0, switches: 0, wheels: 0 }),
     patrolAt: parseInt(store.get("patrolAt", String(Date.now() - 180000)), 10) || Date.now(),
     toastQueue: [],
+    _dirty: false,
+    _flushAcc: 0,
+
+    inCombatHot() {
+      const st = typeof window !== "undefined" && window.CA_COMBAT && window.CA_COMBAT.G
+        ? window.CA_COMBAT.G.state : "";
+      return st === "playing" || st === "levelup" || st === "wheel";
+    },
 
     save() {
       if (!Number.isFinite(this.points)) this.points = 0;
@@ -245,6 +253,20 @@
       store.set("achs", JSON.stringify([...this.unlockedAch]));
       store.set("stats", JSON.stringify(this.stats));
       store.set("patrolAt", this.patrolAt);
+      this._dirty = false;
+      this._flushAcc = 0;
+    },
+    flush() {
+      if (this._dirty) this.save();
+    },
+    noteFrame(dt) {
+      if (!this._dirty) return;
+      if (this.inCombatHot()) {
+        this._flushAcc += dt;
+        if (this._flushAcc >= 1) this.save();
+      } else {
+        this.save();
+      }
     },
     pilotDef(id) { return PILOTS.find((p) => p.id === (id || this.selectedPilot)) || PILOTS[0]; },
     skinDef(id) { return SKINS.find((s) => s.id === (id || this.equippedSkin)) || SKINS[0]; },
@@ -295,9 +317,22 @@
       this.save();
       return "upgrade";
     },
-    incStat(k, v = 1) { this.stats[k] = (this.stats[k] || 0) + v; this.save(); this.checkAch(); },
-    maxStat(k, v) { if (v > (this.stats[k] || 0)) { this.stats[k] = v; this.save(); this.checkAch(); } },
-    checkAch() {
+    incStat(k, v = 1) {
+      this.stats[k] = (this.stats[k] || 0) + v;
+      this._dirty = true;
+      this.checkAch({ persist: !this.inCombatHot() });
+      if (!this.inCombatHot()) this.save();
+    },
+    maxStat(k, v) {
+      if (v > (this.stats[k] || 0)) {
+        this.stats[k] = v;
+        this._dirty = true;
+        this.checkAch({ persist: !this.inCombatHot() });
+        if (!this.inCombatHot()) this.save();
+      }
+    },
+    checkAch(opts = {}) {
+      const persist = opts.persist !== false;
       const snap = {
         ...this.stats,
         clearedChapters: this.clearedChaptersCount(),
@@ -305,12 +340,20 @@
         skins: this.skins.size,
         pilots: this.pilots.size,
       };
+      let unlocked = false;
       for (const a of ACHIEVEMENTS) {
         if (!this.unlockedAch.has(a.id) && a.check(snap)) {
           this.unlockedAch.add(a.id);
           this.points += a.pts;
           this.toastQueue.push({ title: a.title, pts: a.pts, t: 3.0 });
+          unlocked = true;
         }
+      }
+      if (unlocked) this._dirty = true;
+      if (!persist) return;
+      if (this.inCombatHot()) {
+        if (unlocked) this._dirty = true;
+        return;
       }
       this.save();
     },

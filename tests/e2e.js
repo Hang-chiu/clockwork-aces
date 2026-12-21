@@ -71,13 +71,14 @@ function createHarness(viewW = 430, viewH = 860) {
     addEventListener: () => {},
     setPointerCapture: () => {},
   };
+  let storageWrites = 0;
   const win = {
     innerWidth: viewW, innerHeight: viewH, devicePixelRatio: 2,
     AudioContext: function () { return makeFakeAudioCtx(); },
     Image: function () { return { complete: true, naturalWidth: 960, naturalHeight: 640 }; },
     localStorage: {
       getItem: (k) => (k in store ? store[k] : null),
-      setItem: (k, v) => { store[k] = String(v); },
+      setItem: (k, v) => { storageWrites++; store[k] = String(v); },
     },
     addEventListener: () => {},
     requestAnimationFrame: () => 1,
@@ -87,17 +88,21 @@ function createHarness(viewW = 430, viewH = 860) {
   };
   win.window = win;
   win.document = {
+    hidden: false,
     createElement: (tag) => {
       if (tag === "canvas") return { width: 320, height: 320, getContext: () => makeCanvasCtx() };
       return {};
     },
     getElementById: (id) => (id === "game" ? canvas : null),
+    addEventListener: () => {},
   };
 
   vm.createContext(win);
   for (const f of ["src/data.js", "src/audio.js", "src/art.js", "src/combat.js", "src/pixi_stage.js", "src/ui.js", "src/main.js"]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), win, { filename: f });
   }
+  win.__ca.storageWrites = () => storageWrites;
+  win.__ca.readStore = (k) => (k in store ? store[k] : null);
   return win.__ca;
 }
 
@@ -294,8 +299,106 @@ async function runTests() {
   onDown(UI.ui.achCats[2].x + 5, UI.ui.achCats[2].y + 5);
   assert.strictEqual(UI.ui.achPage, 0);
 
-  // 9) Desktop 1280x760 responsive layout sanity
-  console.log("9) Verifying desktop 1280x760 responsive viewport...");
+  // 9) Regression: boss-clear leak, Challenge boss cycle, draft/hangar nits, combat persist throttle
+  console.log("9) Verifying pendingNext/slowMo reset, Challenge boss cycle 0..5, draft/hangar nits, persist throttle...");
+
+  COMBAT.startRun("story", 1, true);
+  COMBAT.startWave(5);
+  const leakBoss = COMBAT.enemies.find((e) => e.type === "boss");
+  leakBoss.entering = false;
+  leakBoss.phaseArmorT = 0;
+  COMBAT.damageEnemy(leakBoss, leakBoss.maxhp);
+  updateFrame(0.016);
+  assert.ok(G.pendingNext && G.pendingNext.kind === "victory", "Story boss clear schedules pending victory");
+  assert.ok(PX && PX.cam.slowMo < 0.5, "Boss defeat slow-mo is active before quit");
+  COMBAT.finishRun(false);
+  assert.strictEqual(G.pendingNext, null, "finishRun clears pendingNext");
+  assert.strictEqual(PX.cam.slowMo, 1, "finishRun resets Pixi slow-mo");
+  assert.strictEqual(PX.cam.slowT, 0, "finishRun resets Pixi slowT");
+  COMBAT.startRun("challenge", 1, true);
+  assert.strictEqual(G.pendingNext, null, "startRun clears pendingNext");
+  assert.strictEqual(PX.cam.slowMo, 1, "startRun resets Pixi slow-mo");
+  for (let i = 0; i < 50; i++) updateFrame(0.05);
+  assert.strictEqual(G.state, "playing", "Leaked victory must not end a fresh Challenge run");
+  assert.strictEqual(G.results, null, "Fresh run has no leftover results");
+
+  COMBAT.startRun("challenge", 1, true);
+  const challengeKinds = [];
+  for (const wave of [5, 10, 15, 20, 25, 30]) {
+    COMBAT.startWave(wave);
+    const b = COMBAT.enemies.find((e) => e.type === "boss" && !e.isMini);
+    assert.ok(b, "Challenge wave " + wave + " spawns a finale boss");
+    challengeKinds.push(b.kind);
+    b.entering = false;
+    b.phaseArmorT = 0;
+    COMBAT.damageEnemy(b, b.maxhp + 50);
+    for (let i = 0; i < 40 && G.pendingNext; i++) updateFrame(0.05);
+    if (G.state === "levelup" && G.draft) COMBAT.pickDraft(0);
+  }
+  assert.deepStrictEqual(challengeKinds, [0, 1, 2, 3, 4, 5], "Challenge finales cycle through all 6 boss kinds");
+
+  COMBAT.startRun("story", 2, true);
+  COMBAT.startWave(CHAPTERS[1].waves);
+  const storyBoss = COMBAT.enemies.find((e) => e.type === "boss" && !e.isMini);
+  assert.strictEqual(storyBoss.kind, CHAPTERS[1].bossKind, "Story finales still use CHAPTERS[].bossKind");
+
+  COMBAT.startRun("challenge", 1, true);
+  const maxed = COMBAT.player;
+  maxed.spread = 3; maxed.rapid = 5; maxed.power = 5; maxed.wings = 2; maxed.lives = maxed.maxLives;
+  for (const k of Object.keys(maxed.tech)) maxed.tech[k] = 3;
+  for (const k of Object.keys(maxed.plugins)) maxed.plugins[k] = 3;
+  COMBAT.gainXp(9999);
+  assert.strictEqual(G.state, "levelup");
+  assert.ok(G.draft.every((c) => c.kind === "pts" && c.pts === 300 && c.score === 300 && /300/.test(c.desc)), "Maxed draft cards advertise +300 points and score");
+  const ptsBeforeBonus = Meta.points;
+  const scoreBeforeBonus = G.score;
+  COMBAT.pickDraft(0);
+  assert.ok(Meta.points >= ptsBeforeBonus + 300, "Bonus card grants the advertised points");
+  assert.strictEqual(G.score, scoreBeforeBonus + 300, "Bonus card grants the advertised score");
+
+  for (const s of SKINS) Meta.skins.add(s.id);
+  G.state = "hangar";
+  UI.ui.skinPage = 0;
+  renderFrame();
+  assert.strictEqual(UI.ui.skinPills.length, 6, "Hangar shows a portrait page of 6 skins");
+  assert.ok(UI.ui.skinPills[0].w > 90, "Hangar skin pills stay wide enough for names on portrait");
+  assert.ok(UI.ui.skinNext, "Hangar exposes a next-page control when more than 6 skins are owned");
+  const navTop = UI.ui.navHangar.y;
+  for (const pill of UI.ui.skinPills) {
+    assert.ok(pill.y + pill.h < navTop, "Skin pills stay above the bottom nav");
+  }
+  onDown(UI.ui.skinNext.x + 4, UI.ui.skinNext.y + 4);
+  renderFrame();
+  assert.ok(UI.ui.skinPills.length >= 1, "Second hangar skin page lists remaining owned skins");
+  const extraSkin = UI.ui.skinPills[UI.ui.skinPills.length - 1];
+  onDown(extraSkin.x + 4, extraSkin.y + 4);
+  assert.strictEqual(Meta.equippedSkin, extraSkin.id, "Owned skins past the 6th can be equipped");
+
+  const persistApp = createHarness(430, 860);
+  persistApp.COMBAT.startRun("challenge", 1, true);
+  persistApp.DATA.Meta.flush();
+  persistApp.updateFrame(0.016);
+  const writesBefore = persistApp.storageWrites();
+  const pinksBefore = persistApp.DATA.Meta.stats.pinks;
+  persistApp.COMBAT.player.hasDragged = true;
+  persistApp.COMBAT.player.absorbing = true;
+  // Heart-pink XP can open a draft after a few absorbs; stay under that threshold.
+  for (let i = 0; i < 3; i++) {
+    persistApp.COMBAT.shootEnemyBullet(persistApp.COMBAT.player.x, persistApp.COMBAT.player.y - 6, Math.PI / 2, 0, { pink: true, r: 10 });
+    persistApp.updateFrame(0.016);
+  }
+  persistApp.DATA.Meta.incStat("kills", 1);
+  const writesDuring = persistApp.storageWrites() - writesBefore;
+  assert.strictEqual(persistApp.COMBAT.G.state, "playing", "Persist probe stays in combat");
+  assert.ok(persistApp.DATA.Meta.stats.pinks >= pinksBefore + 3, "Pink absorbs still increment in-memory stats");
+  assert.ok(writesDuring < 3, "Combat pink absorbs/kills do not write localStorage once per event (writes=" + writesDuring + ")");
+  persistApp.COMBAT.G.state = "paused";
+  persistApp.DATA.Meta.flush();
+  const savedStats = JSON.parse(persistApp.readStore("ca_stats") || "{}");
+  assert.ok((savedStats.pinks || 0) >= pinksBefore + 3, "Pause/flush persists combat stats to localStorage");
+
+  // 10) Desktop 1280x760 responsive layout sanity
+  console.log("10) Verifying desktop 1280x760 responsive viewport...");
   const desk = createHarness(1280, 760);
   desk.COMBAT.startRun("challenge", 1, true);
   for (let i = 0; i < 10; i++) { desk.updateFrame(0.03); desk.renderFrame(); }

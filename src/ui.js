@@ -25,6 +25,7 @@
     resReplay: null, resMenu: null,
     selectedChapter: 1,
     hangarPilot: Meta.selectedPilot,
+    skinPage: 0, skinPrev: null, skinNext: null,
     notice: null,
   };
 
@@ -157,7 +158,7 @@
       ui.notice.t -= dt;
       if (ui.notice.t <= 0) ui.notice = null;
     }
-    Meta.checkAch();
+    Meta.noteFrame(dt);
   }
 
   function drawUiFx(ctx) {
@@ -610,21 +611,43 @@
       ctx.fillText(ow ? "Lv." + Meta.pilotLevel(p.id) : p.baseCost + " 積分", cx + cw / 2, cy + 72 * sc);
     });
 
-    // Owned Skins Bar
+    // Owned Skins Bar (6 per page so extra owned skins stay reachable on portrait)
     const skY = gY + 2 * (ch + gap) + 6 * sc;
     const ownedSkins = SKINS.filter((s) => Meta.skins.has(s.id));
+    const skinsPerPage = 6;
+    const skinPages = Math.max(1, Math.ceil(ownedSkins.length / skinsPerPage));
+    ui.skinPage = clamp(ui.skinPage || 0, 0, skinPages - 1);
     ui.skinPills = [];
-    const pillW = Math.min(110 * sc, (w - 8 * sc * (ownedSkins.length - 1)) / Math.max(1, ownedSkins.length));
+    ui.skinPrev = null;
+    ui.skinNext = null;
+    const pageSkins = ownedSkins.slice(ui.skinPage * skinsPerPage, ui.skinPage * skinsPerPage + skinsPerPage);
+    const skinCols = 3;
+    const skinGap = 6 * sc;
+    const pillW = (w - skinGap * (skinCols - 1)) / skinCols;
     ctx.textAlign = "left"; ctx.font = "900 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
-    inkLabel(ctx, "已擁有塗裝切換 (" + ownedSkins.length + "/" + SKINS.length + "):", x, skY + 8 * sc, PAL.PAPER, PAL.INK, 3 * sc, w);
-    ownedSkins.slice(0, 6).forEach((s, i) => {
-      const px = x + i * (pillW + 6 * sc), py = skY + 22 * sc;
-      const pr = { x: px, y: py, w: pillW - 4 * sc, h: 34 * sc, id: s.id };
+    inkLabel(ctx, "已擁有塗裝切換 (" + ownedSkins.length + "/" + SKINS.length + "):", x, skY + 8 * sc, PAL.PAPER, PAL.INK, 3 * sc, w * 0.62);
+    if (skinPages > 1) {
+      const pagerW = 40 * sc, pagerH = 28 * sc, pagerY = skY - 6 * sc;
+      ui.skinPrev = { x: x + w - pagerW * 2 - 50 * sc, y: pagerY, w: pagerW, h: pagerH };
+      ui.skinNext = { x: x + w - pagerW, y: pagerY, w: pagerW, h: pagerH };
+      inkPanel(ctx, ui.skinPrev.x, ui.skinPrev.y, pagerW, pagerH, PAL.CARD, 7 * sc, 2 * sc, 1 * sc);
+      inkPanel(ctx, ui.skinNext.x, ui.skinNext.y, pagerW, pagerH, PAL.CARD, 7 * sc, 2 * sc, 1 * sc);
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "900 " + (13 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+      ctx.fillText("◂", ui.skinPrev.x + pagerW / 2, ui.skinPrev.y + pagerH / 2);
+      ctx.fillText("▸", ui.skinNext.x + pagerW / 2, ui.skinNext.y + pagerH / 2);
+      ctx.font = "800 " + (11 * sc) + "px sans-serif";
+      ctx.fillText((ui.skinPage + 1) + "/" + skinPages, x + w - pagerW - 25 * sc, pagerY + pagerH / 2);
+    }
+    pageSkins.forEach((s, i) => {
+      const col = i % skinCols, row = Math.floor(i / skinCols);
+      const px = x + col * (pillW + skinGap), py = skY + 24 * sc + row * (36 * sc);
+      const pr = { x: px, y: py, w: pillW, h: 32 * sc, id: s.id };
       ui.skinPills.push(pr);
       const actS = Meta.equippedSkin === s.id;
       inkPanel(ctx, pr.x, pr.y, pr.w, pr.h, actS ? PAL.SUN : PAL.CARD, 9 * sc, 2 * sc, 2 * sc);
-      ctx.textAlign = "center"; ctx.font = "900 " + (10 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
-      ctx.fillText(s.name, pr.x + pr.w / 2, pr.y + pr.h / 2);
+      ctx.textAlign = "center"; ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+      ctx.fillText(s.name, pr.x + pr.w / 2, pr.y + pr.h / 2, pr.w - 10 * sc);
     });
 
     drawBottomNav(ctx, W, H, sc, "hangar");
@@ -1314,6 +1337,16 @@
           AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true;
         }
       }
+      if (hitRect(ui.skinPrev, px, py)) {
+        ui.skinPage = Math.max(0, (ui.skinPage || 0) - 1);
+        AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true;
+      }
+      if (hitRect(ui.skinNext, px, py)) {
+        const ownedCount = SKINS.filter((s) => Meta.skins.has(s.id)).length;
+        const pages = Math.max(1, Math.ceil(ownedCount / 6));
+        ui.skinPage = Math.min(pages - 1, (ui.skinPage || 0) + 1);
+        AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true;
+      }
       for (const s of ui.skinPills) {
         if (hitRect(s, px, py)) {
           Meta.equippedSkin = s.id; Meta.save();
@@ -1385,7 +1418,7 @@
     }
 
     if (G.state === "playing") {
-      if (hitRect(buttons.pause, px, py)) { G.state = "paused"; AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true; }
+      if (hitRect(buttons.pause, px, py)) { G.state = "paused"; Meta.flush(); AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true; }
       if (hitRect(buttons.mute, px, py)) { AudioSys.setMuted(!AudioSys.muted); AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true; }
       if (hitRect(buttons.bomb, px, py)) { C.useBomb(); spawnUiFx(px, py, "confirm"); return true; }
       if (hitRect(buttons.switchBtn, px, py)) { C.triggerSwitch(); spawnUiFx(px, py, "confirm"); return true; }

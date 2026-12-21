@@ -1245,6 +1245,24 @@
     app.renderer.render(app.stage);
   }
 
+  function resetCam() {
+    cam.zoom = 1;
+    cam.targetZoom = 1;
+    cam.fx = 0.5;
+    cam.fy = 0.5;
+    cam.targetFx = 0.5;
+    cam.targetFy = 0.5;
+    cam.shake = 0;
+    cam.shakeX = 0;
+    cam.shakeY = 0;
+    cam.slowMo = 1;
+    cam.slowT = 0;
+    cam.bossIntroT = 0;
+    dmgNums.length = 0;
+    barShards.length = 0;
+    chainBooms.length = 0;
+  }
+
   function render2DOverlays(ctx) {
     for (const d of dmgNums) {
       const k = clamp(d.t / d.dur, 0, 1);
@@ -1275,6 +1293,6 @@
   window.CA_PIXI = {
     get active() { return active; },
     cam, dmgNums, barShards,
-    init, resize, updateAndRender, render2DOverlays,
+    init, resize, resetCam, updateAndRender, render2DOverlays,
   };
 })();
