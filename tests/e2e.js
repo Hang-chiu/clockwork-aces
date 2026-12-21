@@ -294,8 +294,162 @@ async function runTests() {
   onDown(UI.ui.achCats[2].x + 5, UI.ui.achCats[2].y + 5);
   assert.strictEqual(UI.ui.achPage, 0);
 
-  // 9) Desktop 1280x760 responsive layout sanity
-  console.log("9) Verifying desktop 1280x760 responsive viewport...");
+  // 9) Distinct pilot ultimates, absorb stunts, and 3-phase boss kits
+  console.log("9) Verifying distinct pilot ultimates, absorb stunts, and boss kits...");
+  onUp(); // Release any leftover drag from earlier combat probes so absorb can trigger.
+
+  function absorbOnce() {
+    const pl = COMBAT.player;
+    pl.hasDragged = true;
+    pl.absorbing = true;
+    onUp();
+    COMBAT.shootEnemyBullet(pl.x, pl.y - 6, Math.PI / 2, 0, { pink: true, r: 10, noPink: true });
+    updateFrame(0.016);
+  }
+
+  const ultPrints = {};
+  for (const pf of PILOTS) {
+    Meta.pilots.add(pf.id);
+    Meta.selectedPilot = pf.id;
+    COMBAT.startRun("challenge", 1, true);
+    COMBAT.player.invuln = 8;
+    G.ultReady = true; G.ultCharge = 1;
+    assert.strictEqual(COMBAT.triggerUlt(), true, "Ult must fire for " + pf.id);
+    assert.strictEqual(G.ultKind, pf.ultKind, pf.id + " ultKind should match hangar data");
+    assert.ok(G.ultFx && G.ultFx.kind === pf.ultKind, pf.id + " should start a matching ult FX state");
+    for (let i = 0; i < 10; i++) updateFrame(0.03);
+    renderFrame();
+    const tags = COMBAT.bullets.map((b) => b.ultTag).filter(Boolean);
+    ultPrints[pf.id] = {
+      kind: G.ultKind,
+      slow: G.ultSlowT > 0,
+      beam: Boolean(G.ultFx && G.ultFx.kind === "flare"),
+      helix: Boolean(G.ultFx && G.ultFx.kind === "helix"),
+      slash: Boolean(G.ultFx && G.ultFx.kind === "arcane"),
+      cyclone: Boolean(G.ultFx && G.ultFx.kind === "cyclone"),
+      tags: [...new Set(tags)].sort().join(","),
+      hearts: COMBAT.bullets.filter((b) => b.heartShot).length,
+      drills: COMBAT.bullets.filter((b) => b.ultTag === "drills").length,
+    };
+    assert.ok(Number.isFinite(G.score), pf.id + " ult must not NaN score");
+    COMBAT.finishRun(false);
+    assert.strictEqual(G.ultFx, null, "finishRun must clear sustained ult FX for " + pf.id);
+    assert.strictEqual(G.ultActiveT, 0, "finishRun must clear ultActiveT for " + pf.id);
+    COMBAT.startRun("challenge", 1, true);
+    assert.strictEqual(G.ultFx, null, "startRun must not inherit ult FX for " + pf.id);
+    assert.strictEqual(G.ultKind, null, "startRun must not inherit ultKind for " + pf.id);
+  }
+  assert.strictEqual(ultPrints.ace.kind, "flare");
+  assert.ok(ultPrints.ace.beam && ultPrints.ace.tags.includes("flare"), "Ace flare ult should sustain a solar beam and flare shots");
+  assert.strictEqual(ultPrints.joey.kind, "drills");
+  assert.ok(ultPrints.joey.drills >= 4, "Joey drill storm should keep spawning piercing drills");
+  assert.strictEqual(ultPrints.elsa.kind, "crimson");
+  assert.ok(ultPrints.elsa.slow && ultPrints.elsa.hearts >= 4, "Elsa crimson ult should freeze time and fire heart volleys");
+  assert.strictEqual(ultPrints.phoenix.kind, "helix");
+  assert.ok(ultPrints.phoenix.helix, "Phoenix helix ult should sustain twin aurora pillars");
+  assert.strictEqual(ultPrints.silvanna.kind, "arcane");
+  assert.ok(ultPrints.silvanna.slash, "Silvanna arcane ult should lock a geometric slash array");
+  assert.strictEqual(ultPrints.vincent.kind, "cyclone");
+  assert.ok(ultPrints.vincent.cyclone, "Vincent cyclone ult should sustain a full-field vortex");
+  const ultKinds = PILOTS.map((p) => ultPrints[p.id].kind);
+  assert.strictEqual(new Set(ultKinds).size, 6, "All 6 ultKinds must be distinct");
+
+  const stuntPrints = {};
+  for (const pf of PILOTS) {
+    Meta.selectedPilot = pf.id;
+    COMBAT.startRun("challenge", 1, true);
+    const pl = COMBAT.player;
+    pl.invuln = 8;
+    const shield0 = pl.shield;
+    const frenzy0 = pl.frenzyT;
+    const bullets0 = COMBAT.bullets.length;
+    const absorbN = pf.id === "joey" ? 3 : 1;
+    for (let i = 0; i < absorbN; i++) absorbOnce();
+    stuntPrints[pf.id] = {
+      last: G.lastStunt,
+      frenzy: COMBAT.player.frenzyT > frenzy0 + 0.5,
+      shieldGain: COMBAT.player.shield - shield0,
+      wing: COMBAT.player.wingShieldT > 0,
+      fireball: COMBAT.bullets.some((b) => b.stunt === "ace-fireball" && b.explode),
+      drills: COMBAT.bullets.filter((b) => b.stunt === "joey-drill").length,
+      burn: COMBAT.bullets.some((b) => b.stunt === "phoenix-burn" && b.burn),
+      crescent: COMBAT.bullets.some((b) => b.stunt === "silvanna-crescent" && b.crescent),
+      extraBullets: COMBAT.bullets.length - bullets0,
+    };
+    assert.strictEqual(G.lastStunt, pf.id, pf.id + " absorb should record its own stunt id");
+  }
+  assert.ok(stuntPrints.ace.fireball, "Ace absorb stunt should launch exploding fireballs");
+  assert.ok(stuntPrints.joey.drills >= 2, "Joey absorb stunt should keep the twin homing drills");
+  assert.ok(stuntPrints.elsa.frenzy && stuntPrints.elsa.extraBullets === 0, "Elsa absorb stunt should enter frenzy without the generic 3-way shot");
+  assert.ok(stuntPrints.phoenix.burn, "Phoenix absorb stunt should launch a burning impact");
+  assert.ok(stuntPrints.silvanna.crescent, "Silvanna absorb stunt should fire crescent slashes");
+  assert.ok(stuntPrints.vincent.wing && stuntPrints.vincent.shieldGain >= 1, "Vincent absorb stunt should raise a storm wing shield");
+
+  const bossSignatures = [];
+  for (let kind = 0; kind < 6; kind++) {
+    COMBAT.startRun("challenge", 1, true);
+    COMBAT.player.invuln = 30;
+    COMBAT.player.lives = 9;
+    COMBAT.player.hasDragged = true;
+    onUp();
+    G.bossActive = true;
+    COMBAT.spawnBoss(kind, false);
+    const boss = COMBAT.enemies.find((e) => e.type === "boss");
+    assert.ok(boss && boss.kind === kind, "Boss kind " + kind + " should spawn");
+    boss.entering = false;
+    boss.y = boss.targetY;
+    const phasePatterns = [[], [], []];
+    let sawPink = false;
+    let sawTelegraph = false;
+    const xs = [];
+    for (let phase = 0; phase < 3; phase++) {
+      if (phase === 1) {
+        boss.phaseArmorT = 0;
+        boss.hp = boss.maxhp * 0.70;
+        COMBAT.damageEnemy(boss, boss.maxhp * 0.05);
+        assert.strictEqual(boss.rage, 1, "Boss " + kind + " should enter phase 2");
+      } else if (phase === 2) {
+        boss.phaseArmorT = 0;
+        boss.hp = boss.maxhp * 0.36;
+        COMBAT.damageEnemy(boss, boss.maxhp * 0.05);
+        assert.strictEqual(boss.rage, 2, "Boss " + kind + " should enter phase 3");
+      }
+      boss.phaseArmorT = 0;
+      for (let i = 0; i < 150; i++) {
+        COMBAT.player.hasDragged = true;
+        updateFrame(0.03);
+        if (G.state === "levelup" && G.draft) COMBAT.pickDraft(0);
+        if (boss.pattern && !phasePatterns[phase].includes(boss.pattern)) phasePatterns[phase].push(boss.pattern);
+        if (COMBAT.ebullets.some((b) => b.pink)) sawPink = true;
+        if (boss.chargeT > 0) sawTelegraph = true;
+        xs.push(boss.x);
+        assert.ok(Number.isFinite(boss.x) && Number.isFinite(boss.y), "Boss " + kind + " motion must stay finite");
+      }
+      assert.ok(phasePatterns[phase].length >= 2, "Boss " + kind + " phase " + (phase + 1) + " should fire multiple patterns, got " + phasePatterns[phase].join(","));
+    }
+    assert.ok(sawPink, "Boss " + kind + " must offer pink absorb windows");
+    assert.ok(sawTelegraph, "Boss " + kind + " must telegraph attacks");
+    const moveSpan = Math.max(...xs) - Math.min(...xs);
+    bossSignatures.push({
+      kind,
+      patterns: phasePatterns.flat().join("|"),
+      moveSpan: Math.round(moveSpan),
+      name: boss.name,
+    });
+    boss.phaseArmorT = 0;
+    COMBAT.damageEnemy(boss, boss.maxhp + 80);
+    updateFrame(0.016);
+    assert.ok(boss.dead || !COMBAT.enemies.includes(boss), "Boss " + kind + " should defeat cleanly");
+    for (let i = 0; i < 40 && G.pendingNext; i++) updateFrame(0.05);
+    if (G.state === "levelup" && G.draft) COMBAT.pickDraft(0);
+    assert.ok(G.state === "playing" || G.state === "levelup" || G.state === "results" || G.state === "wheel", "Boss " + kind + " defeat should resolve without crashing");
+  }
+  const patternKeys = bossSignatures.map((s) => s.patterns);
+  assert.strictEqual(new Set(patternKeys).size, 6, "All 6 bosses must use distinct pattern kits");
+  assert.ok(new Set(bossSignatures.map((s) => s.moveSpan)).size >= 3, "Bosses should not all share one movement span");
+
+  // 10) Desktop 1280x760 responsive layout sanity
+  console.log("10) Verifying desktop 1280x760 responsive viewport...");
   const desk = createHarness(1280, 760);
   desk.COMBAT.startRun("challenge", 1, true);
   for (let i = 0; i < 10; i++) { desk.updateFrame(0.03); desk.renderFrame(); }
