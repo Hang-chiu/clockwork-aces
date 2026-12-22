@@ -83,7 +83,28 @@
     results: null,
     cutscene: null,
     bombSeq: null,
+    pendingNext: null,
   };
+
+  function resetPixiCam() {
+    const PX = typeof window !== "undefined" ? window.CA_PIXI : null;
+    if (PX && typeof PX.resetCam === "function") PX.resetCam();
+  }
+
+  function resetRunFx() {
+    G.pendingNext = null;
+    G.hitStop = 0;
+    G.clearBannerT = 0;
+    G.bombSeq = null;
+    G.chalkBannerT = 0;
+    G.alertBannerT = 0;
+    G.switchBannerT = 0;
+    G.ultCutin = null;
+    G.ultActiveT = 0;
+    G.shake = 0;
+    G.flash = 0;
+    resetPixiCam();
+  }
 
   let W = 430, H = 860, sc = 1;
   let player = null;
@@ -128,6 +149,7 @@
 
   function startRun(mode = "challenge", chapterId = 1, skipCutscene = false) {
     const ch = CHAPTERS.find((c) => c.id === chapterId) || CHAPTERS[0];
+    resetRunFx();
     if (mode === "story" && !skipCutscene) {
       G.mode = "story"; G.chapterId = ch.id;
       G.cutscene = { ch, idx: 0, t: 0 };
@@ -148,7 +170,7 @@
     G.partnerCharge = 0.5; G.partnerActiveT = 0; G.partnerShotCd = 0;
     G.switchBannerT = 0; G.alertBannerT = 0; G.clearBannerT = 0;
     G.pinkShotSeq = 0; G.pinkStarCd = 7.5; G.midBossDone = false;
-    G.draft = null; G.wheel = null; G.results = null; G.bombSeq = null;
+    G.draft = null; G.wheel = null; G.results = null; G.bombSeq = null; G.pendingNext = null;
     bullets = []; ebullets = []; enemies = []; crates = []; drops = []; particles = []; texts = [];
     techOrbs = []; airstrikes = []; bombDrops = [];
     player = newPlayer();
@@ -336,7 +358,10 @@
       player.lives = Math.min(player.maxLives, player.lives + 1);
       player.shield = Math.min(3, player.shield + 1);
     } else if (card.kind === "pts") {
-      Meta.points += 500; Meta.save();
+      const pts = card.pts != null ? card.pts : (card.id === "jackpot" ? 500 : 300);
+      Meta.points += pts;
+      if (card.score) G.score += card.score;
+      Meta.save();
     } else if (card.apply) {
       card.apply(player);
     }
@@ -358,7 +383,7 @@
     while (pick.length < 3 && pool.length) {
       pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
     }
-    while (pick.length < 3) pick.push({ id: "bonus", kind: "pts", icon: "✨", name: "雲海補給金", desc: "立即獲得 +300 積分＋分數" });
+    while (pick.length < 3) pick.push({ id: "bonus", kind: "pts", icon: "✨", name: "雲海補給金", pts: 300, score: 300, desc: "立即獲得 +300 積分＋分數" });
     return pick;
   }
 
@@ -539,7 +564,6 @@
 
   function onBossDefeat(e) {
     emit("bossDie", { e, x: e.x, y: e.y, r: e.r, mini: e.isMini });
-    G.bossNum++;
     Meta.incStat("bosses", 1);
     G.score += 3500;
     G.hitStop = 0.22;
@@ -611,6 +635,8 @@
     }
     Meta.save();
     Meta.checkAch();
+    Meta.flush();
+    resetRunFx();
     G.results = { cleared, bonusPts, starsEarned, stageStars, criteria };
     G.state = "results";
     AudioSys.syncBoss(false);

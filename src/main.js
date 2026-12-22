@@ -2,7 +2,7 @@
   "use strict";
   const { AudioSys } = window.CA_AUDIO;
   const { drawSkyBackdrop } = window.CA_ART;
-  const { CHAPTERS } = window.CA_DATA;
+  const { CHAPTERS, Meta } = window.CA_DATA;
   const C = window.CA_COMBAT;
   const PX = window.CA_PIXI || null;
   const UI = window.CA_UI;
@@ -139,7 +139,7 @@
     AudioSys.init(); AudioSys.wake();
     const G = C.G;
     if (k === "m") AudioSys.setMuted(!AudioSys.muted);
-    if ((k === "p" || k === "escape") && G.state === "playing") G.state = "paused";
+    if ((k === "p" || k === "escape") && G.state === "playing") { G.state = "paused"; Meta.flush(); }
     else if ((k === "p" || k === "escape") && G.state === "paused") G.state = "playing";
     else if (k === "e" && G.state === "playing") C.triggerSwitch();
     else if (k === "b" && G.state === "playing") C.useBomb();
@@ -147,6 +147,13 @@
   });
   window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
   window.addEventListener("resize", resize);
+  const flushMeta = () => { if (Meta && typeof Meta.flush === "function") Meta.flush(); };
+  window.addEventListener("pagehide", flushMeta);
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) flushMeta();
+    });
+  }
 
   resize();
 
