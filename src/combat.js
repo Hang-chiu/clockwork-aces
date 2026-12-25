@@ -1778,17 +1778,228 @@
     }
   }
 
-  function renderWorld(ctx, overlayOnly = false) {
-    // Drops & Crates
-    for (const d of drops) {
-      ctx.save(); ctx.translate(d.x, d.y);
-      ctx.fillStyle = PAL.PAPER; ctx.strokeStyle = d.color; ctx.lineWidth = 3 * sc;
-      ctx.beginPath(); ctx.arc(0, 0, d.r * (1 + 0.08 * Math.sin(d.t * 6)), 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = PAL.INK; ctx.font = "900 " + (13 * sc) + "px sans-serif";
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(d.type === "focus" ? "◎" : d.type === "shield" ? "🛡" : d.type === "bomb" ? "💣" : "✦", 0, 1);
+  function drawDropItem(ctx, d) {
+    const t = d.t || 0;
+    const pulse = 1 + 0.08 * Math.sin(t * 6);
+    ctx.save();
+    ctx.translate(d.x, d.y);
+
+    if (d.type === "shield") {
+      // 尖底紋章盾牌徽章（非圓形，青藍能量光圈）
+      const r = d.r * 1.15 * pulse;
+      ctx.fillStyle = "rgba(0, 245, 255, 0.32)";
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.12, 0, TAU);
+      ctx.fill();
+
+      const grad = ctx.createLinearGradient(0, -r, 0, r);
+      grad.addColorStop(0, "#7ef9ff");
+      grad.addColorStop(1, "#0284c7");
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = PAL.INK;
+      ctx.lineWidth = 2.6 * sc;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.96);
+      ctx.quadraticCurveTo(r * 0.55, -r * 0.96, r * 0.86, -r * 0.62);
+      ctx.lineTo(r * 0.86, -r * 0.02);
+      ctx.quadraticCurveTo(r * 0.72, r * 0.62, 0, r * 1.02);
+      ctx.quadraticCurveTo(-r * 0.72, r * 0.62, -r * 0.86, -r * 0.02);
+      ctx.lineTo(-r * 0.86, -r * 0.62);
+      ctx.quadraticCurveTo(-r * 0.55, -r * 0.96, 0, -r * 0.96);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 內部白色 V 形盾紋
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+      ctx.lineWidth = 2.2 * sc;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.44, -r * 0.24);
+      ctx.lineTo(0, r * 0.36);
+      ctx.lineTo(r * 0.44, -r * 0.24);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.28, -r * 0.48);
+      ctx.lineTo(0, -r * 0.12);
+      ctx.lineTo(r * 0.28, -r * 0.48);
+      ctx.stroke();
+    } else if (d.type === "bomb") {
+      // 經典卡通燃燒導火線鐵球炸彈
+      const r = d.r * 1.02 * pulse;
+      ctx.fillStyle = "rgba(255, 59, 48, 0.36)";
+      ctx.beginPath();
+      ctx.arc(0, r * 0.08, r * 1.24, 0, TAU);
+      ctx.fill();
+
+      // 彎曲導火線
+      const tipX = r * 0.68, tipY = -r * 1.02;
+      ctx.strokeStyle = PAL.INK;
+      ctx.lineWidth = 3.2 * sc;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.72);
+      ctx.quadraticCurveTo(r * 0.28, -r * 1.26, tipX, tipY);
+      ctx.stroke();
+      ctx.strokeStyle = "#f5d08a";
+      ctx.lineWidth = 1.6 * sc;
+      ctx.stroke();
+
+      // 鐵球本體（深炭紅到鐵黑立體漸層）
+      const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.18, r * 0.08, 0, r * 0.1, r * 0.92);
+      grad.addColorStop(0, "#6b2430");
+      grad.addColorStop(0.45, "#3b1d24");
+      grad.addColorStop(1, "#180b0f");
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = "#7a1f28";
+      ctx.lineWidth = 2.4 * sc;
+      ctx.beginPath();
+      ctx.arc(0, r * 0.12, r * 0.86, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      // 金屬引信蓋帽
+      ctx.fillStyle = "#8a94a0";
+      ctx.strokeStyle = PAL.INK;
+      ctx.lineWidth = 1.8 * sc;
+      roundRectPath(ctx, -r * 0.34, -r * 0.92, r * 0.68, r * 0.32, 2 * sc);
+      ctx.fill();
+      ctx.stroke();
+
+      // 白紅高光點
+      ctx.fillStyle = "rgba(255, 220, 220, 0.85)";
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.3, -r * 0.18, r * 0.22, r * 0.12, -0.55, 0, TAU);
+      ctx.fill();
+
+      // 閃爍金黃／橘紅四芒火花星
+      const sp = 0.72 + 0.38 * Math.sin(t * 22);
+      const sr = r * 0.44 * sp;
+      ctx.save();
+      ctx.translate(tipX, tipY);
+      ctx.rotate(t * 9);
+      ctx.fillStyle = Math.sin(t * 28) > 0 ? "#ffe066" : "#ff6b35";
+      ctx.strokeStyle = "#ff2a2a";
+      ctx.lineWidth = 1 * sc;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const rad = i % 2 === 0 ? sr : sr * 0.34;
+        if (i === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (d.type === "focus") {
+      // 旋轉霓虹青菱形狙擊準心
+      const r = d.r * 1.12 * pulse;
+      ctx.fillStyle = "rgba(0, 245, 255, 0.22)";
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.18, 0, TAU);
+      ctx.fill();
+
+      // 外層旋轉瞄準括號框
+      ctx.save();
+      ctx.rotate(t * 2.2);
+      ctx.strokeStyle = "#00f5ff";
+      ctx.lineWidth = 2.0 * sc;
+      ctx.lineCap = "round";
+      const br = r * 1.12;
+      const len = r * 0.38;
+      for (let i = 0; i < 4; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 2);
+        ctx.beginPath();
+        ctx.moveTo(br - len, -br);
+        ctx.lineTo(br, -br);
+        ctx.lineTo(br, -br + len);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 45° 旋轉菱形晶體徽章
+      ctx.fillStyle = "#0c2742";
+      ctx.strokeStyle = "#00f5ff";
+      ctx.lineWidth = 2.4 * sc;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.92);
+      ctx.lineTo(r * 0.92, 0);
+      ctx.lineTo(0, r * 0.92);
+      ctx.lineTo(-r * 0.92, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 四向白色準心刻度線與中心亮點
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.0 * sc;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.72); ctx.lineTo(0, -r * 0.28);
+      ctx.moveTo(0, r * 0.28);  ctx.lineTo(0, r * 0.72);
+      ctx.moveTo(-r * 0.72, 0); ctx.lineTo(-r * 0.28, 0);
+      ctx.moveTo(r * 0.28, 0);  ctx.lineTo(r * 0.72, 0);
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.16, 0, TAU);
+      ctx.fill();
+    } else {
+      // gem（金幣／積分幣）：3D 旋轉立體金幣
+      const r = d.r * 0.92;
+      const spin = Math.max(0.28, Math.abs(Math.cos(t * 6.5)));
+      ctx.fillStyle = "rgba(255, 224, 102, 0.28)";
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.18, 0, TAU);
+      ctx.fill();
+
+      ctx.save();
+      ctx.scale(spin, 1);
+      // 外圈亮金 + 深色厚重邊框
+      ctx.fillStyle = "#ffe066";
+      ctx.strokeStyle = PAL.INK;
+      ctx.lineWidth = 2.4 * sc;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      // 內凹琥珀金幣面
+      ctx.fillStyle = "#d97706";
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, TAU);
+      ctx.fill();
+
+      // 中央金色立體浮雕菱形
+      ctx.fillStyle = "#ffe885";
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.44);
+      ctx.lineTo(r * 0.34, 0);
+      ctx.lineTo(0, r * 0.44);
+      ctx.lineTo(-r * 0.34, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // 左上角白色高光弧
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.lineWidth = 1.6 * sc;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.8, Math.PI * 1.08, Math.PI * 1.56);
+      ctx.stroke();
       ctx.restore();
     }
+
+    ctx.restore();
+  }
+
+  function renderWorld(ctx, overlayOnly = false) {
+    // Drops & Crates
+    for (const d of drops) drawDropItem(ctx, d);
     for (const c of crates) {
       ctx.save(); ctx.translate(c.x, c.y);
       const s = c.r;

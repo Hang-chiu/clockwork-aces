@@ -589,7 +589,13 @@ async function runTests() {
   const drops0 = COMBAT.drops.length;
   COMBAT.damageEnemy(heavy, 999);
   assert.ok(COMBAT.drops.length >= drops0 + 2, "Killing elite converts nearby enemy bullets into gold gem drops");
+  // Distinct vector icons render check for all 4 pickup types (gem, shield, bomb, focus)
+  const savedDropsLen = COMBAT.drops.length;
+  for (const [idx, type] of ["gem", "shield", "bomb", "focus"].entries()) {
+    COMBAT.drops.push({ type, x: 80 + idx * 60, y: 260, vy: 0, r: 13 * COMBAT.sc, t: 0.45, color: "#fff" });
+  }
   renderFrame();
+  COMBAT.drops.length = savedDropsLen;
 
   // 12) Cyberpunk / Retro dual art theme assets, toggle & full-screen render check
   console.log("12) Verifying Cyberpunk/Retro art theme assets, toggle, and rendering...");
