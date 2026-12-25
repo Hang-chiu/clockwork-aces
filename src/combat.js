@@ -49,6 +49,12 @@
     combo: 0,
     comboT: 0,
     pinks: 0,
+    graze: 0,
+    bulletTimeT: 0,
+    bulletTimeCd: 0,
+    squadSeq: 0,
+    squadCounts: Object.create(null),
+    formIdx: 0,
     hitsTaken: 0,
     bossActive: false,
     bossNum: 0,
@@ -166,7 +172,9 @@
     G.state = "playing";
     G.time = 0; G.wave = 1; G.waveMax = mode === "story" ? ch.waves : 999;
     G.killsWave = 0; G.killGoal = 8; G.score = 0; G.combo = 0; G.comboT = 0;
-    G.pinks = 0; G.hitsTaken = 0; G.bossActive = false; G.bossNum = 0;
+    G.pinks = 0; G.graze = 0; G.bulletTimeT = 0; G.bulletTimeCd = 0;
+    G.squadSeq = 0; G.squadCounts = Object.create(null); G.formIdx = 0;
+    G.hitsTaken = 0; G.bossActive = false; G.bossNum = 0;
     G.shake = 0; G.flash = 0; G.hitStop = 0;
     G.ultCharge = 0; G.ultReady = false; G.ultActiveT = 0; G.ultCutin = null;
     G.ultKind = null; G.ultFx = null; G.ultSlowT = 0; G.lastStunt = null;
@@ -234,17 +242,75 @@
     AudioSys.syncBoss(!isMini);
   }
 
-  function spawnEnemy(def, x, y) {
-    const hpScale = 1 + (G.wave - 1) * 0.22 + (G.mode === "story" ? (G.chapterId - 1) * 0.25 : 0);
-    const hp = Math.round(def.hp * hpScale);
+  function spawnEnemy(def, x, y, opts = {}) {
+    const hpScale = (1 + (G.wave - 1) * 0.22 + (G.mode === "story" ? (G.chapterId - 1) * 0.25 : 0)) * (opts.hpMul || 1);
+    const hp = Math.max(1, Math.round(def.hp * hpScale));
+    if (opts.squadId != null) G.squadCounts[opts.squadId] = (G.squadCounts[opts.squadId] || 0) + 1;
     enemies.push({
       type: def.id, index: def.index, name: def.name, large: def.large,
       x: x ?? rand(44 * sc, W - 44 * sc), y: y ?? -36 * sc,
-      targetY: rand(95 * sc, 230 * sc),
+      targetY: opts.targetY ?? rand(95 * sc, 230 * sc),
       r: def.r * sc, hp, maxhp: hp, speed: def.speed * sc, score: def.score, color: def.color,
-      t: rand(0, 6), phase: "enter", shotCd: rand(0.9, 1.8), chargeT: 0, chargeMax: 0,
+      t: opts.phaseOffset ?? rand(0, 6), phase: "enter", shotCd: opts.shotCd ?? rand(0.9, 1.8), chargeT: 0, chargeMax: 0,
+      laserAng: Math.PI / 2, burstLeft: 0, burstCd: 0,
+      squadId: opts.squadId ?? null, flankDir: opts.flankDir || 0,
+      diveAllowed: opts.dive !== undefined ? opts.dive : def.id === "bat",
+      diveTelegraphT: 0, dived: false, diveVx: 0, diveVy: 0,
       flash: 0, bank: 0, prevX: x || W / 2, orbitCd: 0, dead: false,
     });
+  }
+
+  function spawnFormation(forcedKind = null) {
+    const pool = ["v_wedge", "pincer", "sine_train", "escort", "sniper_pair", "diver_rush"];
+    const unlocked = G.wave <= 1 && G.chapterId === 1 ? 3 : pool.length;
+    const kind = forcedKind || pool[G.formIdx % unlocked];
+    G.formIdx++;
+    const sid = ++G.squadSeq;
+    const byId = (id) => ENEMY_TYPES.find((t) => t.id === id) || ENEMY_TYPES[0];
+    const cx = rand(W * 0.30, W * 0.70);
+
+    if (kind === "v_wedge") {
+      const def = byId("grunt");
+      for (let i = -2; i <= 2; i++) {
+        spawnEnemy(def, clamp(cx + i * 44 * sc, 36 * sc, W - 36 * sc), (-42 - Math.abs(i) * 34) * sc, {
+          squadId: sid, targetY: (125 + Math.abs(i) * 20) * sc, phaseOffset: 0, shotCd: 1.0 + Math.abs(i) * 0.25,
+        });
+      }
+    } else if (kind === "pincer") {
+      const def = byId(G.wave >= 2 ? "teapot" : "bat");
+      for (let i = 0; i < 2; i++) {
+        spawnEnemy(def, 44 * sc, (-40 - i * 56) * sc, { squadId: sid, flankDir: 1, targetY: (118 + i * 48) * sc, dive: false });
+        spawnEnemy(def, W - 44 * sc, (-40 - i * 56) * sc, { squadId: sid, flankDir: -1, targetY: (118 + i * 48) * sc, dive: false });
+      }
+    } else if (kind === "sine_train") {
+      const def = byId(G.wave >= 3 ? "dragonfly" : "grunt");
+      for (let i = 0; i < 5; i++) {
+        spawnEnemy(def, clamp(W * 0.5, 48 * sc, W - 48 * sc), (-36 - i * 48) * sc, {
+          squadId: sid, targetY: (110 + (i % 2) * 36) * sc, phaseOffset: i * 0.55,
+        });
+      }
+    } else if (kind === "escort") {
+      const heavy = byId(G.wave >= 4 ? "warden" : "bomber");
+      const guard = byId(G.wave >= 3 ? "teapot" : "grunt");
+      spawnEnemy(heavy, cx, -58 * sc, { squadId: sid, targetY: 138 * sc });
+      spawnEnemy(guard, clamp(cx - 58 * sc, 38 * sc, W - 38 * sc), -38 * sc, { squadId: sid, targetY: 168 * sc });
+      spawnEnemy(guard, clamp(cx + 58 * sc, 38 * sc, W - 38 * sc), -38 * sc, { squadId: sid, targetY: 168 * sc });
+      if (!G.eliteAlerted && G.wave >= 2) {
+        G.eliteAlerted = true; G.alertBannerT = 0.95; G.alertLabel = "ELITE INCOMING!"; AudioSys.alertSiren();
+      }
+    } else if (kind === "sniper_pair") {
+      const sn = byId("dragonfly");
+      spawnEnemy(sn, W * 0.24, -44 * sc, { squadId: sid, targetY: 122 * sc, shotCd: 0.75 });
+      spawnEnemy(sn, W * 0.76, -44 * sc, { squadId: sid, targetY: 122 * sc, shotCd: 1.05 });
+    } else {
+      const bt = byId("bat");
+      for (const ox of [-72, 0, 72]) {
+        spawnEnemy(bt, clamp(cx + ox * sc, 38 * sc, W - 38 * sc), (-36 - Math.abs(ox) * 0.35) * sc, {
+          squadId: sid, targetY: 136 * sc, dive: true,
+        });
+      }
+    }
+    return sid;
   }
 
   function shootEnemyBullet(x, y, ang, spd, opts = {}) {
@@ -741,6 +807,7 @@
       if (Math.hypot(eb.x - player.x, eb.y - player.y) <= 145 * sc) eb.dead = true;
     }
     bombDrops = [];
+    G.bulletTimeT = 0;
     G.bombSeq = { t: 0, dur: 1.32, spawned: 0, nextDrop: 0.16 };
     G.alertBannerT = Math.max(G.alertBannerT, 1.0);
     G.alertLabel = "BOMBS AWAY!!";
@@ -788,6 +855,30 @@
         G.partnerCharge = Math.min(1, G.partnerCharge + (e.large ? 0.08 : 0.035));
         explode(e.x, e.y, e.color, e.large ? 22 : 12, e.r * 1.9);
         AudioSys.kill(e.large, G.combo);
+        if (e.large) {
+          let canceled = 0;
+          for (const b of ebullets) {
+            if (!b.dead && canceled < 8 && Math.hypot(b.x - e.x, b.y - e.y) <= 195 * sc) {
+              b.dead = true;
+              canceled++;
+              drops.push({ type: "gem", x: b.x, y: b.y, vy: -40 * sc, r: 10 * sc, t: 0, color: PAL.SUN, magnet: true });
+            }
+          }
+          if (canceled > 0) {
+            emit("cancel", { x: e.x, y: e.y, count: canceled });
+            texts.push({ x: e.x, y: e.y - 36 * sc, text: "CLEAR CANCEL! +" + canceled, comic: true, life: 0.9, max: 0.9, color: PAL.SUN, vy: -34 });
+          }
+        }
+        if (e.squadId != null && G.squadCounts[e.squadId] > 0) {
+          G.squadCounts[e.squadId]--;
+          if (G.squadCounts[e.squadId] === 0) {
+            delete G.squadCounts[e.squadId];
+            G.score += 500;
+            AudioSys.crateBreak();
+            drops.push({ type: "gem", x: e.x, y: e.y, vy: -60 * sc, r: 13 * sc, t: 0, color: PAL.SUN, magnet: true });
+            texts.push({ x: e.x, y: e.y - 52 * sc, text: "SQUAD WIPE! +500", comic: true, life: 1.05, max: 1.05, color: PAL.CYAN, vy: -38 });
+          }
+        }
         if (e.large || G.killsWave % 3 === 0) {
           texts.push({ x: e.x, y: e.y - 18 * sc, text: ["POW!", "BAM!", "KABOOM!"][G.killsWave % 3], comic: true, life: 0.55, max: 0.55, color: "#ffd34d", vy: -28 });
         }
@@ -1397,7 +1488,12 @@
     if (player.focusT > 0) player.focusT = Math.max(0, player.focusT - dt);
     if (player.wingShieldT > 0) player.wingShieldT = Math.max(0, player.wingShieldT - dt);
 
+    const prevAbsorbing = player.absorbing;
     player.absorbing = Boolean(keys[" "] || keys["shift"] || (player.hasDragged && pointers.size === 0 && !manualKey));
+    if (!prevAbsorbing && player.absorbing && G.bulletTimeCd <= 0) {
+      G.bulletTimeT = 0.38;
+      G.bulletTimeCd = 3.2;
+    }
     if (player.absorbing) {
       const pullR = (135 + (player.plugins.pinkstar || 0) * 28) * sc;
       for (const b of ebullets) {
@@ -1437,14 +1533,9 @@
         crates.push({ x: rand(56 * sc, W - 56 * sc), y: -26 * sc, r: 21 * sc, hp: Math.max(8, dmgMult() * 4), vy: 54 * sc, sway: rand(0, 6), flash: 0, dead: false });
       }
       G.spawnTimer -= dt;
-      if (G.spawnTimer <= 0 && enemies.length < 7) {
-        G.spawnTimer = Math.max(0.55, 1.35 - G.wave * 0.06);
-        const unlock = Math.min(ENEMY_TYPES.length, 2 + Math.floor(G.wave / 2) + (G.chapterId > 1 ? 1 : 0));
-        const def = ENEMY_TYPES[Math.floor(Math.random() * unlock)];
-        spawnEnemy(def);
-        if (def.large && !G.eliteAlerted && G.wave >= 2) {
-          G.eliteAlerted = true; G.alertBannerT = 0.95; G.alertLabel = "ELITE INCOMING!"; AudioSys.alertSiren();
-        }
+      if (G.spawnTimer <= 0 && enemies.length <= 4) {
+        G.spawnTimer = Math.max(2.1, 3.05 - G.wave * 0.08);
+        spawnFormation();
       }
       if (G.killsWave >= G.killGoal) startWave(G.wave + 1);
     }
@@ -1492,26 +1583,71 @@
         }
         if (e.phase === "enter") {
           e.y += e.speed * dt;
-          if (e.y >= e.targetY && e.type !== "grunt" && e.type !== "bat") e.phase = "hover";
+          if (e.flankDir) e.x = clamp(e.x + e.flankDir * 58 * sc * dt, e.r + 12 * sc, W - e.r - 12 * sc);
+          if (e.y >= e.targetY && e.type !== "grunt") e.phase = "hover";
+        } else if (e.phase === "dive") {
+          e.x += e.diveVx * dt;
+          e.y += e.diveVy * dt;
         } else {
-          e.x = clamp(e.x + Math.sin(e.t * 2.1) * 65 * sc * dt, e.r + 12 * sc, W - e.r - 12 * sc);
+          const swaySpd = e.type === "dragonfly" ? 1.4 : 2.1;
+          const swayAmp = e.flankDir ? 48 : 65;
+          e.x = clamp(e.x + Math.sin(e.t * swaySpd) * swayAmp * sc * dt, e.r + 12 * sc, W - e.r - 12 * sc);
           if (e.t > 8.5) e.y += e.speed * 1.4 * dt;
         }
-        if (e.type === "bat") e.x = clamp(e.x + Math.sin(e.t * 3.5) * 90 * sc * dt, e.r, W - e.r);
+        // Bat Dive-Bomber telegraph + 2 pink orbs + fast dive dash
+        if (e.type === "bat" && e.diveAllowed && !e.dived && e.y >= e.targetY * 0.72) {
+          if (e.diveTelegraphT <= 0) {
+            e.diveTelegraphT = 0.42;
+            e.phase = "hover";
+            e.laserAng = Math.atan2(player.y - e.y, player.x - e.x);
+          } else {
+            e.diveTelegraphT -= dt;
+            if (e.diveTelegraphT <= 0) {
+              e.dived = true;
+              e.phase = "dive";
+              const a = Math.atan2(player.y - e.y, player.x - e.x);
+              e.diveVx = Math.cos(a) * 340 * sc;
+              e.diveVy = Math.max(210 * sc, Math.sin(a) * 340 * sc);
+              for (const off of [-0.32, 0.32]) shootEnemyBullet(e.x, e.y + 8 * sc, Math.PI / 2 + off, 125 * sc, { pink: true, noPink: true });
+            }
+          }
+        }
         e.bank = clamp((e.x - e.prevX) / (Math.max(dt, 0.004) * 260 * sc), -0.4, 0.4);
         e.prevX = e.x;
-        if (e.chargeT > 0) {
+        // Dragonfly sniper 3-round burst along locked warning laser
+        if (e.burstLeft > 0) {
+          e.burstCd -= dt;
+          if (e.burstCd <= 0) {
+            e.burstCd = 0.11;
+            e.burstLeft--;
+            shootEnemyBullet(e.x, e.y + e.r * 0.35, e.laserAng, 320 * sc, { style: "needle", noPink: true });
+          }
+        } else if (e.chargeT > 0) {
           e.chargeT -= dt;
           if (e.chargeT <= 0) {
-            const aim = Math.atan2(player.y - e.y, player.x - e.x);
-            const n = e.type === "teapot" ? 3 : 1;
-            const estyle = (e.type === "bat" || e.type === "dragonfly") ? "needle" : e.type === "warden" ? "gear" : "fireball";
-            for (let k = 0; k < n; k++) shootEnemyBullet(e.x, e.y + e.r * 0.4, aim + (k - (n - 1) / 2) * 0.2, 195 * sc, { pink: e.type === "teapot" && k === 1, style: estyle });
-            e.shotCd = rand(1.3, 2.0);
+            if (e.type === "dragonfly") {
+              e.burstLeft = 2;
+              e.burstCd = 0.11;
+              shootEnemyBullet(e.x, e.y + e.r * 0.35, e.laserAng, 320 * sc, { style: "needle", noPink: true });
+              e.shotCd = rand(1.9, 2.5);
+            } else {
+              const aim = Math.atan2(player.y - e.y, player.x - e.x);
+              const n = e.type === "teapot" ? 3 : 1;
+              const estyle = e.type === "bat" ? "needle" : e.type === "warden" ? "gear" : "fireball";
+              for (let k = 0; k < n; k++) shootEnemyBullet(e.x, e.y + e.r * 0.4, aim + (k - (n - 1) / 2) * 0.2, 195 * sc, { pink: e.type === "teapot" && k === 1, style: estyle });
+              e.shotCd = rand(1.3, 2.0);
+            }
           }
-        } else if (e.y > 20 * sc && e.y < H * 0.6) {
+        } else if (e.y > 20 * sc && e.y < H * 0.6 && e.phase !== "dive") {
           e.shotCd -= dt;
-          if (e.shotCd <= 0) { e.chargeMax = 0.48; e.chargeT = 0.48; }
+          if (e.shotCd <= 0) {
+            if (e.type === "dragonfly") {
+              e.laserAng = Math.atan2(player.y - e.y, player.x - e.x);
+              e.chargeMax = 0.72; e.chargeT = 0.72;
+            } else {
+              e.chargeMax = 0.48; e.chargeT = 0.48;
+            }
+          }
         }
       }
       if (e.dead || e.y > H + 70 * sc) enemies.splice(i, 1);
@@ -1592,10 +1728,21 @@
       if (eb.dead || eb.age >= eb.life || eb.y > H + 30 || eb.y < -40 || eb.x < -30 || eb.x > W + 30) {
         ebullets.splice(i, 1); continue;
       }
-      if (Math.hypot(eb.x - player.x, eb.y - player.y) <= eb.r + player.r * 0.72) {
+      const dist = Math.hypot(eb.x - player.x, eb.y - player.y);
+      if (dist <= eb.r + player.r * 0.72) {
         if (eb.pink && player.absorbing) absorbPink(eb);
         else { eb.dead = true; hitPlayer(); }
         ebullets.splice(i, 1);
+      } else if (!eb.grazed && !eb.dead && dist <= eb.r + player.r * 2.55) {
+        eb.grazed = true;
+        G.graze++;
+        G.combo++; G.comboT = 2.6;
+        G.score += 35;
+        G.ultCharge = Math.min(1, G.ultCharge + 0.018);
+        if (G.ultCharge >= 1) G.ultReady = true;
+        G.partnerCharge = Math.min(1, G.partnerCharge + 0.022);
+        emit("graze", { x: (eb.x + player.x) / 2, y: (eb.y + player.y) / 2 });
+        AudioSys.wheelTick();
       }
     }
     for (const e of enemies) {
@@ -1700,8 +1847,29 @@
       const sz = e.type === "boss" ? e.r * 3.1 : e.r * 3.4;
       if (e.chargeT > 0 && player && e.type !== "boss") {
         ctx.save();
-        ctx.strokeStyle = "rgba(255, 224, 92, 0.55)"; ctx.lineWidth = 1.8 * sc; ctx.setLineDash([7 * sc, 7 * sc]);
+        if (e.type === "dragonfly") {
+          const p = clamp(1 - e.chargeT / Math.max(0.01, e.chargeMax || 0.72), 0, 1);
+          ctx.strokeStyle = "rgba(255, 58, 74, " + (0.45 + p * 0.5) + ")";
+          ctx.lineWidth = (1.5 + p * 2.2) * sc;
+          ctx.setLineDash([10 * sc, 5 * sc]);
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(e.x + Math.cos(e.laserAng) * H * 1.2, e.y + Math.sin(e.laserAng) * H * 1.2);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = "rgba(255, 224, 92, 0.55)"; ctx.lineWidth = 1.8 * sc; ctx.setLineDash([7 * sc, 7 * sc]);
+          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(player.x, player.y); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (e.diveTelegraphT > 0 && player && e.type === "bat") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 211, 77, 0.85)"; ctx.lineWidth = 2 * sc; ctx.setLineDash([6 * sc, 6 * sc]);
         ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(player.x, player.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "900 " + (18 * sc) + "px sans-serif";
+        inkLabel(ctx, "!", e.x, e.y - e.r * 1.4, PAL.SUN, PAL.INK, 3.5 * sc);
         ctx.restore();
       }
       if (e.type === "boss" && e.chargeT > 0 && player) {
@@ -1934,7 +2102,7 @@
     G, WHEEL_PRIZES, events, get W() { return W; }, get H() { return H; }, get sc() { return sc; },
     get player() { return player; }, get bullets() { return bullets; }, get ebullets() { return ebullets; },
     get enemies() { return enemies; }, get crates() { return crates; }, get drops() { return drops; }, get bombDrops() { return bombDrops; },
-    setViewport, startRun, startWave, spawnBoss, shootEnemyBullet, gainXp, openDraft, pickDraft, rerollDraft,
+    setViewport, startRun, startWave, spawnBoss, spawnEnemy, spawnFormation, shootEnemyBullet, gainXp, openDraft, pickDraft, rerollDraft,
     openLuckyWheel, spinOrCollectWheel, updateWheel, triggerSwitch, triggerUlt, useBomb, damageEnemy, finishRun,
     updatePlaying, renderWorld, absorbPink, clearUltState,
   };

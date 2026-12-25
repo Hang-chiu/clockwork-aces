@@ -797,6 +797,12 @@
           vfxLayer.addChild(sp);
           vfxSprites.push({ sp, muzzle: true, t: 0, dur: 0.06 });
         }
+      } else if (ev.t === "graze") {
+        spawnAnimatedVfx(fxTex.sparkFrames, ev.x, ev.y, 0.55 * sc, 28, 0x7fe4ff, true);
+        spawnDebris(ev.x, ev.y, 2, 0x7fe4ff, false);
+      } else if (ev.t === "cancel") {
+        spawnShockwave(ev.x, ev.y, 2.1 * sc, 0xffd34d, 0.44);
+        spawnDebris(ev.x, ev.y, 10, 0xffd34d, false);
       } else if (ev.t === "bombStart") {
         cam.shake = Math.max(cam.shake, 10);
         cam.targetZoom = 1.09; cam.targetFx = clamp(ev.x / W, 0.25, 0.75); cam.targetFy = clamp(ev.y / H, 0.35, 0.85);

@@ -808,8 +808,15 @@
     ctx.save(); ctx.textAlign = "left"; ctx.textBaseline = "middle";
     ctx.font = "900 " + (14 * sc) + "px sans-serif";
     inkLabel(ctx, "⏱ " + mm + ":" + ss + "   " + Math.round(uiAnim.dispScore), 14 * sc, 22 * sc, uiAnim.scorePop > 0 ? PAL.SUN : PAL.PAPER, PAL.INK, 3.5 * sc);
+    if (G.bulletTimeT > 0) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(127, 228, 255, " + clamp(G.bulletTimeT * 1.4, 0, 0.48) + ")";
+      ctx.lineWidth = 14 * sc;
+      ctx.strokeRect(0, 0, W, H);
+      ctx.restore();
+    }
     ctx.font = "800 " + (11 * sc) + "px sans-serif";
-    inkLabel(ctx, "❤️".repeat(Math.max(0, p.lives)) + "  🌸" + G.pinks + (G.combo > 1 ? "  🔥" + G.combo + "連擊" : ""), 14 * sc, 42 * sc, PAL.SUN, PAL.INK, 3 * sc);
+    inkLabel(ctx, "❤️".repeat(Math.max(0, p.lives)) + "  🌸" + G.pinks + (G.graze > 0 ? "  ⚡" + G.graze : "") + (G.combo > 1 ? "  🔥" + G.combo + "連擊" : ""), 14 * sc, 42 * sc, PAL.SUN, PAL.INK, 3 * sc);
 
     // Active Super Techs & Plug-Ins mini tray
     const eqIcons = [];

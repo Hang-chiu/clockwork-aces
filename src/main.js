@@ -38,7 +38,10 @@
     const vol = G.state === "playing" ? 1.0 : (G.state === "paused" || G.state === "results" || G.state === "levelup" || G.state === "wheel") ? 0.32 : G.state === "intro" ? 0.42 : 0.65;
     AudioSys.syncScene(vol);
 
-    const slow = PX && PX.cam ? PX.cam.slowMo : 1;
+    if (G.bulletTimeT > 0) G.bulletTimeT = Math.max(0, G.bulletTimeT - d);
+    if (G.bulletTimeCd > 0) G.bulletTimeCd = Math.max(0, G.bulletTimeCd - d);
+    const btSlow = G.bulletTimeT > 0 ? 0.62 : 1;
+    const slow = Math.min(PX && PX.cam ? PX.cam.slowMo : 1, btSlow);
     const playDt = d * (G.state === "playing" ? slow : 1);
 
     if (G.state === "intro") {

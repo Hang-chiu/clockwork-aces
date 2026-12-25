@@ -193,7 +193,10 @@ async function runTests() {
   assert.strictEqual(b3.style, "gear");
   assert.strictEqual(COMBAT.useBomb(), true, "Bomb launches 3-act choreography");
   assert.ok(G.bombSeq, "G.bombSeq is active after useBomb");
-  for (let i = 0; i < 32; i++) updateFrame(0.05);
+  for (let i = 0; i < 40; i++) {
+    updateFrame(0.05);
+    if (G.state === "levelup" && G.draft) COMBAT.pickDraft(0);
+  }
   assert.strictEqual(G.bombSeq, null, "G.bombSeq finishes cleanly after dropping all bombs");
   assert.ok(Number.isFinite(G.score) && Number.isFinite(Meta.points), "No NaN during bomb carpet-bombing");
 
@@ -551,8 +554,45 @@ async function runTests() {
   assert.strictEqual(new Set(patternKeys).size, 6, "All 6 bosses must use distinct pattern kits");
   assert.ok(new Set(bossSignatures.map((s) => s.moveSpan)).size >= 3, "Bosses should not all share one movement span");
 
-  // 11) Desktop 1280x760 responsive layout sanity
-  console.log("11) Verifying desktop 1280x760 responsive viewport...");
+  // 11) Squadron formations, squad wipe, graze, elite bullet-to-gold cancel, finger-lift bullet time
+  console.log("11) Verifying formations, squad wipe, graze, elite cancel, and finger-lift bullet time...");
+  COMBAT.startRun("challenge", 1, true);
+  const pl2 = COMBAT.player;
+  pl2.invuln = 0;
+  // Finger-lift bullet time
+  pl2.absorbing = false;
+  pl2.hasDragged = true;
+  onUp();
+  updateFrame(0.016);
+  assert.ok(G.bulletTimeT > 0, "Finger-lift transition should trigger micro bullet time");
+  // Graze outer ring (no core hit)
+  const grazeScore0 = G.score, grazeUlt0 = G.ultCharge, lives0 = pl2.lives;
+  COMBAT.shootEnemyBullet(pl2.x + 28 * COMBAT.sc, pl2.y, 0, 0, { noPink: true, r: 5 });
+  updateFrame(0.016);
+  assert.strictEqual(G.graze, 1, "Outer ring bullet should register 1 graze");
+  assert.strictEqual(G.score, grazeScore0 + 35, "Graze awards +35 score");
+  assert.ok(G.ultCharge > grazeUlt0, "Graze charges Ult gauge");
+  assert.strictEqual(pl2.lives, lives0, "Graze must not damage player");
+  // Squadron V-wedge + squad wipe bonus
+  const sid = COMBAT.spawnFormation("v_wedge");
+  const squad = COMBAT.enemies.filter((e) => e.squadId === sid);
+  assert.strictEqual(squad.length, 5, "v_wedge spawns 5 enemies sharing squadId");
+  const sBefore = G.score;
+  for (const e of squad) COMBAT.damageEnemy(e, 999);
+  assert.ok(G.score >= sBefore + 500 + squad.length * 120, "Squad wipe grants +500 bonus");
+  // Elite bullet-to-gold cancel
+  COMBAT.spawnFormation("escort");
+  const heavy = COMBAT.enemies.find((e) => e.large);
+  assert.ok(heavy, "Escort formation spawns a heavy elite");
+  COMBAT.shootEnemyBullet(heavy.x + 20, heavy.y + 10, Math.PI / 2, 0, { noPink: true });
+  COMBAT.shootEnemyBullet(heavy.x - 20, heavy.y + 10, Math.PI / 2, 0, { noPink: true });
+  const drops0 = COMBAT.drops.length;
+  COMBAT.damageEnemy(heavy, 999);
+  assert.ok(COMBAT.drops.length >= drops0 + 2, "Killing elite converts nearby enemy bullets into gold gem drops");
+  renderFrame();
+
+  // 12) Desktop 1280x760 responsive layout sanity
+  console.log("12) Verifying desktop 1280x760 responsive viewport...");
   const desk = createHarness(1280, 760);
   desk.COMBAT.startRun("challenge", 1, true);
   for (let i = 0; i < 10; i++) { desk.updateFrame(0.03); desk.renderFrame(); }
