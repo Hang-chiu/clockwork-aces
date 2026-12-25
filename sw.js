@@ -1,4 +1,4 @@
-const CACHE = "clockwork-aces-v9";
+const CACHE = "clockwork-aces-v10";
 const ASSETS = [
   "index.html",
   "manifest.webmanifest",
@@ -41,6 +41,9 @@ const ASSETS = [
   "audio/sfx_bomb_whistle.mp3",
   "audio/sfx_hurt.mp3",
   "audio/sfx_boss_enter.mp3",
+  "audio/sfx_graze.mp3",
+  "audio/sfx_bullet_time.mp3",
+  "audio/sfx_elite_cancel.mp3",
   "art/pilots.png",
   "art/enemies.png",
   "art/bosses.png",

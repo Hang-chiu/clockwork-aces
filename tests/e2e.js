@@ -127,13 +127,13 @@ async function runTests() {
   }
   const sfxSrc = fs.readFileSync(path.join(ROOT, "src/audio.js"), "utf8");
   const refs = [...sfxSrc.matchAll(/"(audio\/[^"]+\.mp3)"/g)].map((m) => m[1]);
-  assert.ok(refs.length >= 25, "Expected >= 25 real audio asset references, got " + refs.length);
+  assert.ok(refs.length >= 30, "Expected >= 30 real audio asset references, got " + refs.length);
   for (const rel of new Set(refs)) {
     const st = fs.statSync(path.join(ROOT, rel));
     assert.ok(st.size > 1024, rel + " must exist and be > 1KB (got " + st.size + ")");
   }
   AUDIO.init(); AUDIO.wake(); AUDIO.syncScene(0.72); AUDIO.syncBoss(true); AUDIO.syncBoss(false);
-  for (const fn of ["uiClick", "uiBounce", "coinFly", "starStamp", "shoot", "hit", "kill", "pinkAbsorb", "ultActivate", "switchStinger", "alertSiren", "teslaZap", "evoFanfare", "wheelTick", "wheelWin", "barBreak", "clearSlam", "crateBreak", "focusPickup", "pinkStarSpawn", "comicPanel", "bossEnter", "bombLaunch", "bombWhistle", "hurt", "introFanfare"]) {
+  for (const fn of ["uiClick", "uiBounce", "coinFly", "starStamp", "shoot", "hit", "kill", "pinkAbsorb", "ultActivate", "switchStinger", "alertSiren", "teslaZap", "evoFanfare", "wheelTick", "wheelWin", "barBreak", "clearSlam", "crateBreak", "focusPickup", "pinkStarSpawn", "comicPanel", "bossEnter", "bombLaunch", "bombWhistle", "hurt", "introFanfare", "graze", "bulletTime", "eliteCancel"]) {
     assert.strictEqual(typeof AUDIO[fn], "function", "AudioSys." + fn + " must exist");
     AUDIO[fn](1);
   }
@@ -565,6 +565,10 @@ async function runTests() {
   onUp();
   updateFrame(0.016);
   assert.ok(G.bulletTimeT > 0, "Finger-lift transition should trigger micro bullet time");
+  const btHeld = G.bulletTimeT;
+  updateFrame(0.016);
+  assert.ok(G.bulletTimeT < btHeld, "Held bullet time must decay rather than retrigger");
+  assert.ok(G.bulletTimeT > 0, "Bullet time should still be active while the finger stays lifted");
   // Graze outer ring (no core hit)
   const grazeScore0 = G.score, grazeUlt0 = G.ultCharge, lives0 = pl2.lives;
   COMBAT.shootEnemyBullet(pl2.x + 28 * COMBAT.sc, pl2.y, 0, 0, { noPink: true, r: 5 });
