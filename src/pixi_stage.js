@@ -63,6 +63,10 @@
     pBulletFlame: null,
     pBulletPlasma: null,
     pBulletRocket: null,
+    pBulletCyberPulse: null,
+    pBulletCyberBeam: null,
+    pBulletCyberOvercharge: null,
+    pBulletCyberMissile: null,
     eFireball: null,
     eNeedle: null,
     eGear: null,
@@ -71,6 +75,7 @@
     starTex: null,
     ironBombTex: null,
     muzzleTex: null,
+    muzzleCyberTex: null,
     ringTex: null,
   };
 
@@ -464,6 +469,202 @@
       g.restore();
     });
 
+    // 12B-Cyber. Neon Plasma Pulse Cannon (replaces brass in cyber theme)
+    fxTex.pBulletCyberPulse = makeCanvasTex(44, 96, (g) => {
+      g.save(); g.translate(22, 48);
+      // Outer cyan bloom glow
+      const halo = g.createRadialGradient(0, -6, 2, 0, 0, 26);
+      halo.addColorStop(0, "rgba(0, 245, 255, 0.92)");
+      halo.addColorStop(0.45, "rgba(0, 245, 255, 0.35)");
+      halo.addColorStop(1, "rgba(0, 245, 255, 0)");
+      g.fillStyle = halo;
+      g.fillRect(-22, -48, 44, 96);
+      // Twin fading ionized tail streaks
+      const tail = g.createLinearGradient(0, 8, 0, 44);
+      tail.addColorStop(0, "rgba(56, 189, 248, 0.85)");
+      tail.addColorStop(1, "rgba(37, 99, 235, 0)");
+      g.fillStyle = tail;
+      g.beginPath();
+      g.moveTo(-6, 10); g.lineTo(-2, 44); g.lineTo(0, 32); g.lineTo(2, 44); g.lineTo(6, 10);
+      g.closePath(); g.fill();
+      // Electric blue plasma sheath
+      const sheath = g.createLinearGradient(0, -38, 0, 22);
+      sheath.addColorStop(0, "#e0ffff");
+      sheath.addColorStop(0.28, "#38bdf8");
+      sheath.addColorStop(0.75, "#2563eb");
+      sheath.addColorStop(1, "rgba(37, 99, 235, 0.1)");
+      g.fillStyle = sheath;
+      g.beginPath();
+      g.moveTo(0, -40);
+      g.quadraticCurveTo(9, -20, 7.5, 16);
+      g.lineTo(-7.5, 16);
+      g.quadraticCurveTo(-9, -20, 0, -40);
+      g.closePath(); g.fill();
+      // Ultra-bright pure white laser core rod
+      g.fillStyle = "#ffffff";
+      g.beginPath();
+      g.moveTo(0, -34);
+      g.quadraticCurveTo(3.4, -14, 2.8, 12);
+      g.lineTo(-2.8, 12);
+      g.quadraticCurveTo(-3.4, -14, 0, -34);
+      g.closePath(); g.fill();
+      g.restore();
+    });
+
+    // 12B-Cyber. Dual-Tone Neon Cyan + Magenta Electromagnetic Rail Spear
+    fxTex.pBulletCyberBeam = makeCanvasTex(48, 104, (g) => {
+      g.save(); g.translate(24, 52);
+      // Outer magenta + cyan dual halo
+      const outer = g.createRadialGradient(0, -8, 3, 0, -2, 28);
+      outer.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+      outer.addColorStop(0.32, "rgba(0, 245, 255, 0.65)");
+      outer.addColorStop(0.68, "rgba(255, 42, 133, 0.35)");
+      outer.addColorStop(1, "rgba(255, 42, 133, 0)");
+      g.fillStyle = outer;
+      g.fillRect(-24, -52, 48, 104);
+      // Long energy trail
+      const tr = g.createLinearGradient(0, 4, 0, 48);
+      tr.addColorStop(0, "rgba(0, 245, 255, 0.85)");
+      tr.addColorStop(0.55, "rgba(255, 42, 133, 0.55)");
+      tr.addColorStop(1, "rgba(255, 42, 133, 0)");
+      g.fillStyle = tr;
+      g.beginPath(); g.moveTo(-5, 6); g.lineTo(0, 48); g.lineTo(5, 6); g.closePath(); g.fill();
+      // Sharp diamond rail spear
+      const body = g.createLinearGradient(-10, -44, 10, 22);
+      body.addColorStop(0, "#00f5ff");
+      body.addColorStop(0.5, "#38bdf8");
+      body.addColorStop(1, "#ff2a85");
+      g.fillStyle = body;
+      g.beginPath();
+      g.moveTo(0, -44); g.lineTo(10, -10); g.lineTo(0, 28); g.lineTo(-10, -10);
+      g.closePath(); g.fill();
+      // Magnetic accelerator ring near nose
+      g.strokeStyle = "#ff4fa3"; g.lineWidth = 2.6;
+      g.beginPath(); g.ellipse(0, -14, 13, 3.6, 0, 0, TAU); g.stroke();
+      g.strokeStyle = "#ffffff"; g.lineWidth = 1.2;
+      g.beginPath(); g.ellipse(0, -14, 12, 3, 0, 0, TAU); g.stroke();
+      // Razor-sharp white core
+      g.fillStyle = "#ffffff";
+      g.beginPath();
+      g.moveTo(0, -39); g.lineTo(3.8, -10); g.lineTo(0, 20); g.lineTo(-3.8, -10);
+      g.closePath(); g.fill();
+      g.restore();
+    });
+
+    // 12B-Cyber. Overcharged Ion Cannon (neutral white/pale base so sprite tint preserves pilot colors)
+    fxTex.pBulletCyberOvercharge = makeCanvasTex(48, 96, (g) => {
+      g.save(); g.translate(24, 48);
+      // Soft glowing orb halo
+      const gl = g.createRadialGradient(0, -12, 3, 0, -6, 26);
+      gl.addColorStop(0, "rgba(255, 255, 255, 1)");
+      gl.addColorStop(0.42, "rgba(235, 248, 255, 0.72)");
+      gl.addColorStop(1, "rgba(200, 235, 255, 0)");
+      g.fillStyle = gl;
+      g.fillRect(-24, -48, 48, 96);
+      // Pulsing energy wake
+      const wake = g.createLinearGradient(0, -18, 0, 44);
+      wake.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+      wake.addColorStop(0.55, "rgba(220, 240, 255, 0.55)");
+      wake.addColorStop(1, "rgba(220, 240, 255, 0)");
+      g.fillStyle = wake;
+      g.beginPath();
+      g.moveTo(0, -32);
+      g.bezierCurveTo(16, -16, 12, 10, 0, 44);
+      g.bezierCurveTo(-12, 10, -16, -16, 0, -32);
+      g.closePath(); g.fill();
+      // Electric arc zig-zags hugging the tail
+      g.strokeStyle = "rgba(255, 255, 255, 0.9)"; g.lineWidth = 2.0; g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(-7, -2); g.lineTo(-11, 10); g.lineTo(-4, 20); g.lineTo(-6, 30);
+      g.moveTo(7, -4); g.lineTo(11, 9); g.lineTo(4, 19); g.lineTo(6, 29);
+      g.stroke();
+      // Bright spherical core head
+      g.fillStyle = "#ffffff";
+      g.beginPath(); g.ellipse(0, -12, 7.5, 11.5, 0, 0, TAU); g.fill();
+      g.restore();
+    });
+
+    // 12B-Cyber. Sleek Dark-Titanium Cyber Ion Missile
+    fxTex.pBulletCyberMissile = makeCanvasTex(48, 96, (g) => {
+      g.save(); g.translate(24, 48);
+      // High-intensity cyan-white ion thruster plume
+      const plume = g.createLinearGradient(0, 14, 0, 46);
+      plume.addColorStop(0, "#ffffff");
+      plume.addColorStop(0.32, "#00f5ff");
+      plume.addColorStop(0.75, "rgba(56, 189, 248, 0.55)");
+      plume.addColorStop(1, "rgba(56, 189, 248, 0)");
+      g.fillStyle = plume;
+      g.beginPath(); g.moveTo(-6.5, 14); g.lineTo(0, 46); g.lineTo(6.5, 14); g.closePath(); g.fill();
+      // Swept-back cyber stabilizer fins
+      g.fillStyle = "#1e293b"; g.strokeStyle = "#00f5ff"; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(-7, 4); g.lineTo(-15, 17); g.lineTo(-6, 15); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(7, 4); g.lineTo(15, 17); g.lineTo(6, 15); g.closePath(); g.fill(); g.stroke();
+      // Sleek dark titanium body
+      const hull = g.createLinearGradient(-8, 0, 8, 0);
+      hull.addColorStop(0, "#0f172a");
+      hull.addColorStop(0.35, "#475569");
+      hull.addColorStop(0.75, "#334155");
+      hull.addColorStop(1, "#0b1120");
+      g.fillStyle = hull; g.strokeStyle = "#0f172a"; g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(0, -36);
+      g.quadraticCurveTo(8.5, -18, 7.5, 15);
+      g.lineTo(-7.5, 15);
+      g.quadraticCurveTo(-8.5, -18, 0, -36);
+      g.closePath(); g.fill(); g.stroke();
+      // Neon glowing nose warhead (magenta + cyan tip)
+      g.fillStyle = "#ff2a85";
+      g.beginPath();
+      g.moveTo(0, -35);
+      g.quadraticCurveTo(5.8, -22, 6, -13);
+      g.lineTo(-6, -13);
+      g.quadraticCurveTo(-5.8, -22, 0, -35);
+      g.closePath(); g.fill();
+      g.fillStyle = "#7ef9ff";
+      g.beginPath(); g.arc(0, -24, 2.2, 0, TAU); g.fill();
+      // Side neon cyan rail strips
+      g.strokeStyle = "#00f5ff"; g.lineWidth = 2.0; g.lineCap = "round";
+      g.beginPath(); g.moveTo(-4.8, -9); g.lineTo(-4.8, 12); g.stroke();
+      g.beginPath(); g.moveTo(4.8, -9); g.lineTo(4.8, 12); g.stroke();
+      g.restore();
+    });
+
+    // 12B-Cyber. Electric Plasma Muzzle Discharge + Horizontal Lens Flare
+    fxTex.muzzleCyberTex = makeCanvasTex(72, 72, (g) => {
+      g.save(); g.translate(36, 36);
+      // Outer radial cyan aura
+      const gr = g.createRadialGradient(0, 0, 2, 0, 0, 32);
+      gr.addColorStop(0, "rgba(255, 255, 255, 1)");
+      gr.addColorStop(0.28, "rgba(0, 245, 255, 0.85)");
+      gr.addColorStop(0.65, "rgba(56, 189, 248, 0.25)");
+      gr.addColorStop(1, "rgba(0, 245, 255, 0)");
+      g.fillStyle = gr;
+      g.fillRect(-36, -36, 72, 72);
+      // Horizontal anamorphic lens flare streak
+      const lf = g.createLinearGradient(-35, 0, 35, 0);
+      lf.addColorStop(0, "rgba(0, 245, 255, 0)");
+      lf.addColorStop(0.35, "rgba(126, 249, 255, 0.85)");
+      lf.addColorStop(0.5, "rgba(255, 255, 255, 1)");
+      lf.addColorStop(0.65, "rgba(126, 249, 255, 0.85)");
+      lf.addColorStop(1, "rgba(0, 245, 255, 0)");
+      g.fillStyle = lf;
+      g.beginPath();
+      g.moveTo(-35, 0); g.lineTo(0, -4.5); g.lineTo(35, 0); g.lineTo(0, 4.5);
+      g.closePath(); g.fill();
+      // Crisp electric 4-point star
+      g.fillStyle = "#e0ffff";
+      g.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
+        const r = i % 2 === 0 ? 22 : 5.5;
+        if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r); else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      g.closePath(); g.fill();
+      g.fillStyle = "#ffffff";
+      g.beginPath(); g.arc(0, 0, 7.5, 0, TAU); g.fill();
+      g.restore();
+    });
+
     // 12C. Shockwave Ring Texture
     fxTex.ringTex = makeCanvasTex(160, 160, (g) => {
       g.save(); g.translate(80, 80);
@@ -796,11 +997,12 @@
       } else if (ev.t === "shot") {
         if (playerRig) playerRig.recoilY = 2.6 * sc;
         if (active && vfxSprites.length < 130) {
-          const sp = new PIXI.Sprite(fxTex.muzzleTex);
+          const isCyber = Meta.theme === "cyber";
+          const sp = new PIXI.Sprite(isCyber ? fxTex.muzzleCyberTex : fxTex.muzzleTex);
           sp.anchor.set(0.5);
           sp.position.set(ev.x, ev.y);
-          sp.scale.set(0.45 * sc);
-          sp.rotation = rand(0, TAU);
+          sp.scale.set((isCyber ? 0.56 : 0.45) * sc);
+          sp.rotation = isCyber ? rand(-0.22, 0.22) : rand(0, TAU);
           sp.blendMode = PIXI.BLEND_MODES.ADD;
           vfxLayer.addChild(sp);
           vfxSprites.push({ sp, muzzle: true, t: 0, dur: 0.06 });
@@ -1164,9 +1366,10 @@
       }
     }
 
+    const isCyber = Meta.theme === "cyber";
     const bls = C.bullets;
     syncPool(bulletPool, bls.length, () => {
-      const sp = new PIXI.Sprite(fxTex.pBulletBrass);
+      const sp = new PIXI.Sprite(isCyber ? fxTex.pBulletCyberPulse : fxTex.pBulletBrass);
       sp.anchor.set(0.5);
       return sp;
     });
@@ -1174,7 +1377,29 @@
       const b = bls[i], sp = bulletPool[i];
       sp.position.set(b.x, b.y);
       sp.rotation = Math.atan2(b.vx, -b.vy);
-      if (b.style === "rocket") {
+      if (isCyber) {
+        if (b.style === "rocket") {
+          sp.texture = fxTex.pBulletCyberMissile;
+          sp.blendMode = PIXI.BLEND_MODES.NORMAL;
+          sp.tint = 0xffffff;
+          sp.scale.set((b.r / 6) * 0.62);
+        } else if (b.style === "plasma") {
+          sp.texture = fxTex.pBulletCyberBeam;
+          sp.blendMode = PIXI.BLEND_MODES.ADD;
+          sp.tint = 0xffffff;
+          sp.scale.set((b.r / 6) * 0.68);
+        } else if (b.style === "flame") {
+          sp.texture = fxTex.pBulletCyberOvercharge;
+          sp.blendMode = PIXI.BLEND_MODES.ADD;
+          sp.tint = hexNum(b.tint, 0xff4fa3);
+          sp.scale.set((b.r / 6) * 0.66);
+        } else {
+          sp.texture = fxTex.pBulletCyberPulse;
+          sp.blendMode = PIXI.BLEND_MODES.ADD;
+          sp.tint = b.fromWing ? 0x7ef9ff : 0xffffff;
+          sp.scale.set((b.r / 6) * 0.64);
+        }
+      } else if (b.style === "rocket") {
         sp.texture = fxTex.pBulletRocket;
         sp.blendMode = PIXI.BLEND_MODES.NORMAL;
         sp.tint = 0xffffff;

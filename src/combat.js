@@ -2193,11 +2193,43 @@
     }
 
     // Player Bullets & Enemy Bullets
+    const isCyberBullets = Meta.theme === "cyber";
     for (const b of (overlayOnly ? [] : bullets)) {
       ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vx, -b.vy));
-      ctx.fillStyle = b.tint || "#ffd34d"; ctx.strokeStyle = PAL.INK; ctx.lineWidth = 1.6 * sc;
-      ctx.beginPath(); ctx.moveTo(0, -b.r * 2); ctx.lineTo(b.r * 0.9, b.r * 1.1); ctx.lineTo(-b.r * 0.9, b.r * 1.1); ctx.closePath();
-      ctx.fill(); ctx.stroke();
+      if (isCyberBullets) {
+        const col = b.style === "plasma" ? "#00f5ff"
+          : b.style === "flame" ? (b.tint || "#ff4fa3")
+          : b.style === "rocket" ? "#38bdf8"
+          : "#00f5ff";
+        const r = b.r;
+        // 外層半透明發光膠囊
+        ctx.save();
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = col;
+        roundRectPath(ctx, -r * 0.95, -r * 2.55, r * 1.9, r * 4.5, r * 0.95);
+        ctx.fill();
+        ctx.restore();
+        // 中層霓虹光束本體
+        ctx.fillStyle = col;
+        roundRectPath(ctx, -r * 0.52, -r * 2.2, r * 1.04, r * 3.7, r * 0.52);
+        ctx.fill();
+        // plasma 額外橫向磁環
+        if (b.style === "plasma") {
+          ctx.strokeStyle = "#ff2a85";
+          ctx.lineWidth = 1.6 * sc;
+          ctx.beginPath();
+          ctx.ellipse(0, -r * 0.7, r * 1.15, r * 0.32, 0, 0, TAU);
+          ctx.stroke();
+        }
+        // 內層純白雷射核心
+        ctx.fillStyle = "#ffffff";
+        roundRectPath(ctx, -r * 0.24, -r * 1.9, r * 0.48, r * 2.9, r * 0.24);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = b.tint || "#ffd34d"; ctx.strokeStyle = PAL.INK; ctx.lineWidth = 1.6 * sc;
+        ctx.beginPath(); ctx.moveTo(0, -b.r * 2); ctx.lineTo(b.r * 0.9, b.r * 1.1); ctx.lineTo(-b.r * 0.9, b.r * 1.1); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
       ctx.restore();
     }
     for (const b of (overlayOnly ? [] : ebullets)) {

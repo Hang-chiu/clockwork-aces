@@ -1,4 +1,4 @@
-const CACHE = "clockwork-aces-v10";
+const CACHE = "clockwork-aces-v11";
 const ASSETS = [
   "index.html",
   "manifest.webmanifest",

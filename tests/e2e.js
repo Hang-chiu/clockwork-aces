@@ -615,6 +615,14 @@ async function runTests() {
       if (st === "results") G.results = { cleared: true, bonusPts: 100, starsEarned: 2, stageStars: 3, criteria: [{ ok: true, text: "test" }] };
       renderFrame();
     }
+    // Verify player bullet rendering in both cyber energy cannon & retro modes
+    G.state = "playing";
+    const savedBlsLen = COMBAT.bullets.length;
+    for (const [idx, style] of ["brass", "plasma", "flame", "rocket"].entries()) {
+      COMBAT.bullets.push({ x: 100 + idx * 55, y: 400, vx: 0, vy: -860, r: 5.5 * COMBAT.sc, dmg: 1, style, tint: "#ff4fa3", fromWing: idx === 0 });
+    }
+    renderFrame();
+    COMBAT.bullets.length = savedBlsLen;
   }
   G.state = "menu";
   renderFrame();
