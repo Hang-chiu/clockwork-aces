@@ -1,4 +1,4 @@
-const CACHE = "clockwork-aces-v7";
+const CACHE = "clockwork-aces-v8";
 const ASSETS = [
   "index.html",
   "manifest.webmanifest",
@@ -46,6 +46,8 @@ const ASSETS = [
   "art/bosses.png",
   "art/cover.webp",
   "art/sky-bg.webp",
+  "art/cover-cyber.webp",
+  "art/sky-cyber.webp",
   "icons/icon-192.png",
   "icons/icon-512.png"
 ];

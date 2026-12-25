@@ -2,17 +2,21 @@
   "use strict";
   const { PAL, PILOTS, TECHS, PLUGINS, BASE_UPGRADES, BOSSES, CHAPTERS, SKINS, BUNDLES, ACH_CATS, ACHIEVEMENTS, Meta } = window.CA_DATA;
   const { AudioSys } = window.CA_AUDIO;
-  const { drawAircraft3D, drawCell, inkPanel, inkLabel, drawSkinAura, drawSkyBackdrop, drawCoverArt, roundRectPath } = window.CA_ART;
+  const { drawAircraft3D, drawCell, isCyber, inkPanel, inkLabel, drawSkinAura, drawSkyBackdrop, drawCoverArt, roundRectPath } = window.CA_ART;
   const C = window.CA_COMBAT;
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const hitRect = (r, x, y) => r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  const tInk = () => (isCyber() ? "#eafcff" : PAL.INK);
+  const tMuted = () => (isCyber() ? "#92b8ea" : PAL.MUTED);
+  const tAccent = () => (isCyber() ? "#ff4da6" : PAL.RED);
+  const tDark = () => (isCyber() ? "#0b1024" : PAL.INK);
 
   // Persistent interactive hitboxes + screen navigation state
   const ui = {
     introSkip: null,
     menuPatrol: null, menuStory: null, menuChallenge: null,
-    navMenu: null, navStory: null, navHangar: null, navShop: null, navAch: null, navMute: null,
+    navMenu: null, navStory: null, navHangar: null, navShop: null, navAch: null, navMute: null, navTheme: null,
     chapNodes: [], storyPlay: null,
     cutSkip: null, cutNext: null,
     pilotCards: [], pilotAction: null, skinPills: [],
@@ -213,18 +217,26 @@
     inkPanel(ctx, x, y, w, 40 * sc, PAL.PAPER, 12 * sc, 3 * sc, 3 * sc);
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.font = "900 " + (14 * sc) + "px sans-serif";
-    ctx.fillStyle = uiAnim.ptsPop > 0 ? PAL.RED : PAL.INK;
+    ctx.font = "900 " + (13.5 * sc) + "px sans-serif";
+    ctx.fillStyle = uiAnim.ptsPop > 0 ? tAccent() : tInk();
     ctx.fillText("💰 " + Math.round(uiAnim.dispPts) + " 積分", x + 12 * sc, y + 20 * sc);
-    ctx.fillStyle = PAL.INK;
-    ctx.fillText("⭐ " + Meta.stars + " 星章", x + 132 * sc, y + 20 * sc);
+    ctx.fillStyle = tInk();
+    ctx.fillText("⭐ " + Meta.stars + " 星章", x + 126 * sc, y + 20 * sc);
+    // One-tap Cyberpunk / Retro art theme switcher
+    const tr = { x: x + w - 106 * sc, y: y + 4 * sc, w: 58 * sc, h: 32 * sc };
+    ui.navTheme = tr;
+    inkPanel(ctx, tr.x, tr.y, tr.w, tr.h, isCyber() ? "#7fe4ff" : PAL.CARD, 8 * sc, 2.2 * sc, 2 * sc);
+    ctx.textAlign = "center";
+    ctx.font = "900 " + (10.5 * sc) + "px sans-serif";
+    ctx.fillStyle = isCyber() ? tDark() : PAL.INK;
+    ctx.fillText(isCyber() ? "⚡賽博" : "🕰️復古", tr.x + tr.w / 2, tr.y + tr.h / 2 + 0.5 * sc);
     // Sound mute quick toggle
     const mr = { x: x + w - 42 * sc, y: y + 4 * sc, w: 36 * sc, h: 32 * sc };
     ui.navMute = mr;
     inkPanel(ctx, mr.x, mr.y, mr.w, mr.h, AudioSys.muted ? "#d8c7a8" : PAL.SUN, 8 * sc, 2.5 * sc, 2 * sc);
     ctx.textAlign = "center";
     ctx.font = "900 " + (14 * sc) + "px sans-serif";
-    ctx.fillStyle = PAL.INK;
+    ctx.fillStyle = AudioSys.muted && isCyber() ? tInk() : tDark();
     ctx.fillText(AudioSys.muted ? "🔇" : "🔊", mr.x + mr.w / 2, mr.y + mr.h / 2 + 1 * sc);
   }
 
@@ -250,7 +262,7 @@
         inkPanel(ctx, bx, by, rw, rh, act ? PAL.SUN : PAL.CARD, 10 * sc, 2.2 * sc, act ? 2 * sc : 0);
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.font = "900 " + (14 * sc) + "px sans-serif";
-        ctx.fillStyle = PAL.INK;
+        ctx.fillStyle = act ? tDark() : tInk();
         ctx.fillText(tb.icon, bx + rw / 2, by + rh * 0.36);
         ctx.font = "900 " + (10 * sc) + "px sans-serif";
         ctx.fillText(tb.label, bx + rw / 2, by + rh * 0.74);
@@ -266,13 +278,14 @@
     ctx.fillStyle = "rgba(18, 12, 8, 0.42)";
     ctx.fillRect(0, 0, W, H);
 
-    // 1930s Film Reel sprocket strips along left & right edges
-    ctx.fillStyle = PAL.INK;
+    // 1930s Film Reel sprocket strips (or glowing cyan/magenta data tracks in Cyber mode)
+    ctx.fillStyle = isCyber() ? "#090d22" : PAL.INK;
     ctx.fillRect(0, 0, 22 * sc, H);
     ctx.fillRect(W - 22 * sc, 0, 22 * sc, H);
     const holeOffset = (t * 140 * sc) % (30 * sc);
-    ctx.fillStyle = PAL.PAPER;
+    ctx.fillStyle = isCyber() ? "#00f5ff" : PAL.PAPER;
     for (let y = -30 * sc + holeOffset; y < H + 30 * sc; y += 30 * sc) {
+      if (isCyber()) ctx.fillStyle = Math.floor(y / (30 * sc)) % 2 === 0 ? "#00f5ff" : "#ff2a85";
       ctx.fillRect(5 * sc, y, 12 * sc, 16 * sc);
       ctx.fillRect(W - 17 * sc, y, 12 * sc, 16 * sc);
     }
@@ -294,9 +307,9 @@
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = "900 " + (28 * sc) + "px sans-serif";
     inkLabel(ctx, "發條雲海：王牌特攻隊", 0, -10 * sc, PAL.SUN, PAL.INK, 4.5 * sc, 316 * sc);
-    ctx.font = "800 " + (12 * sc) + "px sans-serif";
-    ctx.fillStyle = PAL.RED;
-    ctx.fillText("CLOCKWORK ACES · A SILVERTONE CARTOON", 0, 22 * sc);
+    ctx.font = "800 " + (11.5 * sc) + "px sans-serif";
+    ctx.fillStyle = isCyber() ? "#00f5ff" : PAL.RED;
+    ctx.fillText(isCyber() ? "CLOCKWORK CYBER · NEON SKY PROTOCOL 2088" : "CLOCKWORK ACES · A SILVERTONE CARTOON", 0, 22 * sc);
     ctx.restore();
 
     // Opening Reel Caption
@@ -331,7 +344,7 @@
     ctx.font = "900 " + (24 * sc) + "px sans-serif";
     inkLabel(ctx, "發條雲海：王牌特攻隊", x + w / 2, ty + 28 * sc, PAL.SUN, PAL.INK, 4 * sc, w - 24 * sc);
     ctx.font = "800 " + (11.5 * sc) + "px sans-serif";
-    ctx.fillStyle = PAL.INK;
+    ctx.fillStyle = tInk();
     ctx.fillText("最高分 " + Meta.highScore + " · 已通關 " + Meta.clearedChaptersCount() + "/10 章 · 成就 " + Meta.unlockedAch.size + "/" + ACHIEVEMENTS.length, x + w / 2, ty + 58 * sc);
 
     // Featured Pilot showcase floating in center sky
@@ -356,10 +369,10 @@
     inkPanel(ctx, pr.x, pr.y, pr.w, pr.h, pending >= 30 ? PAL.SUN : PAL.CARD, 12 * sc, 2.8 * sc, 3 * sc);
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
     ctx.font = "900 " + (13 * sc) + "px sans-serif";
-    ctx.fillStyle = PAL.INK;
+    ctx.fillStyle = pending >= 30 ? tDark() : tInk();
     ctx.fillText("☁️ 雲海自動巡邏補貼：" + (pending >= 30 ? "可領取 +" + pending + " 積分！" : "蓄能中…"), pr.x + 14 * sc, pr.y + pr.h / 2);
     ctx.textAlign = "right";
-    ctx.fillStyle = pending >= 30 ? PAL.RED : PAL.MUTED;
+    ctx.fillStyle = pending >= 30 ? PAL.RED : tMuted();
     ctx.fillText(pending >= 30 ? "點擊領取 ▸" : "巡邏中", pr.x + pr.w - 14 * sc, pr.y + pr.h / 2);
 
     // Dual Mode Launch Cards: Story Mode + Endless Challenge
@@ -403,9 +416,9 @@
 
     inkPanel(ctx, x, 60 * sc, w, 46 * sc, PAL.PAPER, 12 * sc, 3 * sc, 3 * sc);
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
     ctx.fillText("🗺️ 雲海十大章節遠征", x + 14 * sc, 83 * sc);
-    ctx.textAlign = "right"; ctx.font = "900 " + (13 * sc) + "px sans-serif"; ctx.fillStyle = PAL.RED;
+    ctx.textAlign = "right"; ctx.font = "900 " + (13 * sc) + "px sans-serif"; ctx.fillStyle = tAccent();
     ctx.fillText("已收集 ⭐ " + Meta.totalStoryStars() + "/30", x + w - 14 * sc, 83 * sc);
 
     // Map canvas area
@@ -421,7 +434,7 @@
 
     // Dashed curved expedition trail
     ctx.save();
-    ctx.strokeStyle = PAL.INK; ctx.lineWidth = 3 * sc; ctx.setLineDash([7 * sc, 6 * sc]);
+    ctx.strokeStyle = isCyber() ? "#00f5ff" : PAL.INK; ctx.lineWidth = 3 * sc; ctx.setLineDash([7 * sc, 6 * sc]);
     ctx.beginPath();
     pts.forEach((p, idx) => { if (idx === 0) ctx.moveTo(p.cx, p.cy); else ctx.lineTo(p.cx, p.cy); });
     ctx.stroke();
@@ -439,7 +452,8 @@
 
       ctx.save();
       ctx.fillStyle = sel ? PAL.SUN : unlocked ? PAL.PAPER : "#9ba4b0";
-      ctx.strokeStyle = PAL.INK; ctx.lineWidth = (sel ? 3.5 : 2.5) * sc;
+      ctx.strokeStyle = isCyber() ? (sel ? "#ffe066" : unlocked ? "#00f5ff" : "#445070") : PAL.INK;
+      ctx.lineWidth = (sel ? 3.5 : 2.5) * sc;
       ctx.beginPath(); ctx.arc(p.cx, p.cy, r, 0, TAU); ctx.fill(); ctx.stroke();
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.font = "900 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
@@ -458,13 +472,13 @@
     const cardY = mapY + mapH + 8 * sc;
     inkPanel(ctx, x, cardY, w, 120 * sc, PAL.PAPER, 14 * sc, 3 * sc, 4 * sc);
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.font = "900 " + (15 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.font = "900 " + (15 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
     ctx.fillText(cur.code + " · " + cur.title, x + 14 * sc, cardY + 22 * sc);
-    ctx.font = "800 " + (11.5 * sc) + "px sans-serif"; ctx.fillStyle = PAL.MUTED;
+    ctx.font = "800 " + (11.5 * sc) + "px sans-serif"; ctx.fillStyle = tMuted();
     ctx.fillText("主題：" + cur.theme + " · " + cur.waves + " 波", x + 14 * sc, cardY + 44 * sc);
-    ctx.fillStyle = PAL.RED;
+    ctx.fillStyle = tAccent();
     ctx.fillText("關底魔王：" + boss.name + " · 粉彈目標 " + cur.pinkGoal, x + 14 * sc, cardY + 64 * sc);
-    ctx.fillStyle = PAL.INK;
+    ctx.fillStyle = tInk();
     ctx.fillText("最佳紀錄：" + ("★".repeat(Meta.chapterStars[cur.id] || 0) || "尚未通關"), x + 14 * sc, cardY + 86 * sc);
 
     const playBtn = { x: x + w - 134 * sc, y: cardY + 66 * sc, w: 120 * sc, h: 42 * sc, unlocked };
@@ -522,6 +536,7 @@
 
     // Word-wrap Chinese dialogue line cleanly
     ctx.font = "800 " + (17 * sc) + "px sans-serif";
+    ctx.fillStyle = tInk();
     const maxW = w - 36 * sc;
     const chars = Array.from(line.txt);
     let row = "", rows = [];
@@ -570,14 +585,14 @@
     ctx.restore();
 
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.font = "900 " + (18 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.font = "900 " + (18 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
     ctx.fillText(pf.name + " (" + pf.tier + "-TIER)", x + 130 * sc, topY + 26 * sc);
-    ctx.font = "800 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = PAL.RED;
+    ctx.font = "800 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = tAccent();
     ctx.fillText(pf.title + " · " + pf.gun, x + 130 * sc, topY + 48 * sc);
-    ctx.fillStyle = PAL.INK;
+    ctx.fillStyle = tInk();
     ctx.fillText("特技：" + pf.stunt, x + 130 * sc, topY + 70 * sc);
     ctx.fillText("奧義：" + pf.ult, x + 130 * sc, topY + 90 * sc);
-    ctx.fillStyle = PAL.MUTED;
+    ctx.fillStyle = tMuted();
     ctx.fillText(owned ? "當前等級 Lv." + lv + "/10" : "尚未招募 (" + pf.baseCost + " 積分)", x + 130 * sc, topY + 112 * sc);
 
     // Upgrade / Unlock / Select action button
@@ -605,9 +620,9 @@
       ctx.save(); ctx.translate(cx + cw / 2, cy + 29 * sc);
       drawCell(ctx, "pilots", p.index, 46 * sc, 46 * sc, "source-over", null);
       ctx.restore();
-      ctx.textAlign = "center"; ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+      ctx.textAlign = "center"; ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = sel ? tDark() : tInk();
       ctx.fillText((eq ? "★" : "") + p.name, cx + cw / 2, cy + 59 * sc);
-      ctx.font = "800 " + (9.5 * sc) + "px sans-serif"; ctx.fillStyle = ow ? PAL.RED : PAL.MUTED;
+      ctx.font = "800 " + (9.5 * sc) + "px sans-serif"; ctx.fillStyle = sel ? PAL.RED : ow ? tAccent() : tMuted();
       ctx.fillText(ow ? "Lv." + Meta.pilotLevel(p.id) : p.baseCost + " 積分", cx + cw / 2, cy + 72 * sc);
     });
 
@@ -668,7 +683,7 @@
       ui.shopTabs.push(r);
       inkPanel(ctx, r.x, r.y, r.w, r.h, ui.shopTab === i ? PAL.SUN : PAL.CARD, 10 * sc, 2.5 * sc, 2 * sc);
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+      ctx.font = "900 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = ui.shopTab === i ? tDark() : tInk();
       ctx.fillText(lbl, r.x + r.w / 2, r.y + r.h / 2);
     });
 
@@ -691,26 +706,26 @@
         const owned = Meta.skins.has(s.id), eq = Meta.equippedSkin === s.id;
         ctx.fillStyle = s.tint || PAL.SUN; ctx.strokeStyle = PAL.INK; ctx.lineWidth = 2 * sc;
         ctx.beginPath(); ctx.arc(r.x + 24 * sc, r.y + r.h / 2, 13 * sc, 0, TAU); ctx.fill(); ctx.stroke();
-        ctx.font = "900 " + (13.5 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+        ctx.font = "900 " + (13.5 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
         ctx.fillText(s.name, r.x + 48 * sc, r.y + r.h * 0.34);
-        ctx.font = "800 " + (10.5 * sc) + "px sans-serif"; ctx.fillStyle = PAL.MUTED;
+        ctx.font = "800 " + (10.5 * sc) + "px sans-serif"; ctx.fillStyle = tMuted();
         ctx.fillText(s.desc, r.x + 48 * sc, r.y + r.h * 0.68);
         const btnCol = eq ? "#7fe4ff" : owned ? PAL.CARD : s.tier === "premium" ? PAL.PINK : PAL.SUN;
         const btnTxt = eq ? "已裝備" : owned ? "裝備" : s.tier === "premium" ? ("NT$ " + s.priceNT) : (s.cost + " 積分");
         inkPanel(ctx, r.x + r.w - 96 * sc, r.y + r.h / 2 - 16 * sc, 86 * sc, 32 * sc, btnCol, 9 * sc, 2 * sc, 2 * sc);
-        ctx.textAlign = "center"; ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+        ctx.textAlign = "center"; ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = owned && !eq ? tInk() : tDark();
         ctx.fillText(btnTxt, r.x + r.w - 53 * sc, r.y + r.h / 2);
       } else {
         const b = it.b;
         const today = new Date().toISOString().slice(0, 10);
         const claimed = b.kind === "daily" ? Meta.dailyClaimDate === today : (b.kind !== "paid" && Meta.bundlesClaimed.has(b.id));
-        ctx.font = "900 " + (13.5 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+        ctx.font = "900 " + (13.5 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
         ctx.fillText("🎁 " + b.name, r.x + 14 * sc, r.y + r.h * 0.34);
-        ctx.font = "800 " + (10.5 * sc) + "px sans-serif"; ctx.fillStyle = PAL.MUTED;
+        ctx.font = "800 " + (10.5 * sc) + "px sans-serif"; ctx.fillStyle = tMuted();
         ctx.fillText(b.desc, r.x + 14 * sc, r.y + r.h * 0.68);
         const btnTxt = claimed ? "已領取" : b.kind === "free" || b.kind === "daily" ? "免費領取" : b.kind === "stars" ? ("⭐" + b.costStars) : ("NT$ " + b.priceNT);
         inkPanel(ctx, r.x + r.w - 96 * sc, r.y + r.h / 2 - 16 * sc, 86 * sc, 32 * sc, claimed ? "#cfcfcf" : b.kind === "paid" ? PAL.PINK : PAL.SUN, 9 * sc, 2 * sc, 2 * sc);
-        ctx.textAlign = "center"; ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+        ctx.textAlign = "center"; ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = tDark();
         ctx.fillText(btnTxt, r.x + r.w - 53 * sc, r.y + r.h / 2);
       }
     });
@@ -721,19 +736,20 @@
       const mx = x + 16 * sc, mw = w - 32 * sc, mh = 190 * sc, my = H / 2 - mh / 2;
       inkPanel(ctx, mx, my, mw, mh, PAL.PAPER, 18 * sc, 4 * sc, 6 * sc);
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + (18 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+      ctx.font = "900 " + (18 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
       ctx.fillText("💎 模擬商店直購確認", mx + mw / 2, my + 34 * sc);
       ctx.font = "800 " + (14 * sc) + "px sans-serif";
       ctx.fillText(ui.payModal.title, mx + mw / 2, my + 74 * sc);
-      ctx.fillStyle = PAL.RED;
+      ctx.fillStyle = tAccent();
       ctx.fillText("售價：NT$ " + ui.payModal.priceNT + " (本地模擬 · 不會實際扣款)", mx + mw / 2, my + 102 * sc);
       const can = { x: mx + 18 * sc, y: my + 130 * sc, w: (mw - 48 * sc) / 2, h: 42 * sc };
       const ok = { x: mx + mw / 2 + 6 * sc, y: my + 130 * sc, w: (mw - 48 * sc) / 2, h: 42 * sc };
       ui.modalCancel = can; ui.modalConfirm = ok;
       inkPanel(ctx, can.x, can.y, can.w, can.h, PAL.CARD, 10 * sc, 2.5 * sc, 2 * sc);
-      ctx.fillStyle = PAL.INK; ctx.font = "900 " + (14 * sc) + "px sans-serif";
+      ctx.fillStyle = tInk(); ctx.font = "900 " + (14 * sc) + "px sans-serif";
       ctx.fillText("取消", can.x + can.w / 2, can.y + can.h / 2);
       inkPanel(ctx, ok.x, ok.y, ok.w, ok.h, PAL.SUN, 10 * sc, 2.5 * sc, 3 * sc);
+      ctx.fillStyle = tDark();
       ctx.fillText("確認購買", ok.x + ok.w / 2, ok.y + ok.h / 2);
     }
 
@@ -748,7 +764,7 @@
 
     inkPanel(ctx, x, 60 * sc, w, 40 * sc, PAL.PAPER, 12 * sc, 2.8 * sc, 3 * sc);
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.font = "900 " + (15 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.font = "900 " + (15 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
     ctx.fillText("🏆 榮耀成就牆 (" + Meta.unlockedAch.size + "/" + ACHIEVEMENTS.length + ")", x + 14 * sc, 80 * sc);
 
     // Category filter bar
@@ -758,7 +774,7 @@
       const r = { x: x + i * (cw + 6 * sc), y: 108 * sc, w: cw, h: 30 * sc, cat: c };
       ui.achCats.push(r);
       inkPanel(ctx, r.x, r.y, r.w, r.h, ui.achCat === c ? PAL.SUN : PAL.CARD, 8 * sc, 2 * sc, 2 * sc);
-      ctx.textAlign = "center"; ctx.font = "900 " + (10 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+      ctx.textAlign = "center"; ctx.font = "900 " + (10 * sc) + "px sans-serif"; ctx.fillStyle = ui.achCat === c ? tDark() : tInk();
       ctx.fillText(c, r.x + r.w / 2, r.y + r.h / 2);
     });
 
@@ -775,11 +791,11 @@
       const ok = Meta.unlockedAch.has(a.id);
       inkPanel(ctx, x, ay, w, cardH, ok ? PAL.PAPER : "#cfc7b6", 10 * sc, 2.2 * sc, ok ? 2 * sc : 0);
       ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + (12.5 * sc) + "px sans-serif"; ctx.fillStyle = ok ? PAL.INK : PAL.MUTED;
+      ctx.font = "900 " + (12.5 * sc) + "px sans-serif"; ctx.fillStyle = ok ? tInk() : tMuted();
       ctx.fillText((ok ? "✅ " : "🔒 ") + a.title, x + 12 * sc, ay + cardH * 0.35);
       ctx.font = "800 " + (10 * sc) + "px sans-serif";
       ctx.fillText(a.desc, x + 12 * sc, ay + cardH * 0.72);
-      ctx.textAlign = "right"; ctx.fillStyle = ok ? PAL.RED : PAL.MUTED;
+      ctx.textAlign = "right"; ctx.fillStyle = ok ? tAccent() : tMuted();
       ctx.fillText("+" + a.pts + " 積分", x + w - 12 * sc, ay + cardH / 2);
     });
 
@@ -788,7 +804,7 @@
     ui.achNext = { x: x + w - 96 * sc, y: py, w: 96 * sc, h: 34 * sc };
     inkPanel(ctx, ui.achPrev.x, py, 96 * sc, 34 * sc, PAL.CARD, 9 * sc, 2.2 * sc, 2 * sc);
     inkPanel(ctx, ui.achNext.x, py, 96 * sc, 34 * sc, PAL.CARD, 9 * sc, 2.2 * sc, 2 * sc);
-    ctx.textAlign = "center"; ctx.font = "900 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.textAlign = "center"; ctx.font = "900 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
     ctx.fillText("◂ 上一頁", ui.achPrev.x + 48 * sc, py + 17 * sc);
     ctx.fillText("下一頁 ▸", ui.achNext.x + 48 * sc, py + 17 * sc);
     inkLabel(ctx, "第 " + (ui.achPage + 1) + " / " + totalPages + " 頁", W / 2, py + 17 * sc, PAL.PAPER, PAL.INK, 3 * sc);
@@ -967,11 +983,11 @@
     // Top Equipped 4-Weapon + 4-Plugin Tray
     inkPanel(ctx, x, 24 * sc, w, 58 * sc, PAL.PAPER, 12 * sc, 3 * sc, 3 * sc);
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
     const tStr = Object.entries(p.tech).filter(([, v]) => v > 0).map(([k, v]) => (p.evos[k] ? "★" : "") + TECHS[k].icon + "Lv." + v).join("  ") || "尚無超武";
     const plStr = Object.entries(p.plugins).filter(([, v]) => v > 0).map(([k, v]) => PLUGINS[k].icon + "Lv." + v).join("  ") || "尚無插件";
     ctx.fillText("超武：" + tStr, x + 12 * sc, 42 * sc);
-    ctx.fillStyle = PAL.MUTED;
+    ctx.fillStyle = tMuted();
     ctx.fillText("插件：" + plStr, x + 12 * sc, 64 * sc);
 
     ctx.textAlign = "center";
@@ -990,11 +1006,11 @@
 
       ctx.textAlign = "left"; ctx.textBaseline = "middle";
       ctx.font = "900 " + (30 * sc) + "px sans-serif";
-      ctx.fillStyle = isEvo ? PAL.SUN : PAL.INK;
+      ctx.fillStyle = isEvo ? PAL.SUN : tInk();
       ctx.fillText(c.icon || "⚡", r.x + 16 * sc, r.y + ch / 2);
 
-      const titleCol = isEvo ? PAL.SUN : PAL.INK;
-      const subCol = isEvo ? PAL.PAPER : PAL.MUTED;
+      const titleCol = isEvo ? PAL.SUN : tInk();
+      const subCol = isEvo ? PAL.PAPER : tMuted();
       ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = titleCol;
       const lvNext = c.kind === "weapon" ? ((p.tech[c.id] || 0) + 1) : c.kind === "plugin" ? ((p.plugins[c.id] || 0) + 1) : null;
       ctx.fillText((c.name || "") + (lvNext ? " Lv." + lvNext : ""), r.x + 62 * sc, r.y + 30 * sc);
@@ -1085,7 +1101,7 @@
     const py = H * 0.20, ph = 320 * sc;
     inkPanel(ctx, x, py, w, ph, PAL.PAPER, 18 * sc, 4 * sc, 6 * sc);
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.font = "900 " + (22 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.font = "900 " + (22 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
     ctx.fillText("⏸ 暫停休整", W / 2, py + 32 * sc);
 
     if (p) {
@@ -1095,9 +1111,9 @@
       ctx.fillText("出擊王牌：" + pf.name + " · 主砲 " + ([1, 3, 5, 7][p.spread] || 1) + " 連發 · 僚機 x" + p.wings, x + 20 * sc, py + 76 * sc);
       const tList = Object.entries(p.tech).filter(([, v]) => v > 0).map(([k, v]) => (p.evos[k] ? "★EVO " : "") + TECHS[k].icon + TECHS[k].name + " Lv." + v);
       const pList = Object.entries(p.plugins).filter(([, v]) => v > 0).map(([k, v]) => PLUGINS[k].icon + PLUGINS[k].name + " Lv." + v);
-      ctx.font = "800 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = PAL.RED;
+      ctx.font = "800 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = tAccent();
       ctx.fillText("超武：" + (tList.join(" · ") || "尚未獲得"), x + 20 * sc, py + 114 * sc);
-      ctx.fillStyle = PAL.MUTED;
+      ctx.fillStyle = tMuted();
       ctx.fillText("插件：" + (pList.join(" · ") || "尚未獲得"), x + 20 * sc, py + 144 * sc);
     }
 
@@ -1105,9 +1121,10 @@
     const qBtn = { x: x + 24 * sc, y: py + 248 * sc, w: w - 48 * sc, h: 44 * sc };
     ui.pauseResume = rBtn; ui.pauseQuit = qBtn;
     inkPanel(ctx, rBtn.x, rBtn.y, rBtn.w, rBtn.h, PAL.SUN, 12 * sc, 3 * sc, 3 * sc);
-    ctx.textAlign = "center"; ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.textAlign = "center"; ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = tDark();
     ctx.fillText("繼續作戰 ▸", rBtn.x + rBtn.w / 2, rBtn.y + rBtn.h / 2);
     inkPanel(ctx, qBtn.x, qBtn.y, qBtn.w, qBtn.h, PAL.CARD, 12 * sc, 2.5 * sc, 2 * sc);
+    ctx.fillStyle = tInk();
     ctx.fillText("撤退返回大廳", qBtn.x + qBtn.w / 2, qBtn.y + qBtn.h / 2);
   }
 
@@ -1115,14 +1132,16 @@
   function drawResults(ctx, W, H, sc) {
     const G = C.G, res = G.results || {};
     const t = performance.now() / 1000;
-    ctx.fillStyle = res.cleared ? "#3b2c1d" : "#261d24";
+    ctx.fillStyle = isCyber() ? (res.cleared ? "#09102a" : "#1c0d26") : (res.cleared ? "#3b2c1d" : "#261d24");
     ctx.fillRect(0, 0, W, H);
 
-    // Rotating golden sunburst wedges behind hero sprite
+    // Rotating golden sunburst wedges (or neon cyan/magenta beams in Cyber mode)
     ctx.save(); ctx.translate(W / 2, H * 0.25); ctx.rotate(t * 0.35);
     for (let i = 0; i < 16; i++) {
       if (i % 2 === 0) {
-        ctx.fillStyle = res.cleared ? "rgba(247,201,72,0.22)" : "rgba(217,78,52,0.16)";
+        ctx.fillStyle = isCyber()
+          ? (res.cleared ? "rgba(0,245,255,0.16)" : "rgba(255,42,133,0.16)")
+          : (res.cleared ? "rgba(247,201,72,0.22)" : "rgba(217,78,52,0.16)");
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, Math.max(W, H), (i / 16) * TAU, ((i + 1) / 16) * TAU); ctx.closePath(); ctx.fill();
       }
     }
@@ -1182,6 +1201,7 @@
     inkPanel(ctx, ui.resMenu.x, bY, bw, 48 * sc, PAL.PAPER, 12 * sc, 3 * sc, 4 * sc);
     ctx.textAlign = "center"; ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
     ctx.fillText("再次出擊 🚀", ui.resReplay.x + bw / 2, bY + 24 * sc);
+    ctx.fillStyle = tInk();
     ctx.fillText("返回大廳 🏠", ui.resMenu.x + bw / 2, bY + 24 * sc);
   }
 
@@ -1251,6 +1271,12 @@
   function handleTap(px, py) {
     AudioSys.init(); AudioSys.wake();
     const G = C.G;
+
+    if (hitRect(ui.navTheme, px, py) && !["playing", "levelup", "wheel", "paused", "intro", "cutscene", "results"].includes(G.state)) {
+      const next = Meta.toggleTheme();
+      showNotice(next === "cyber" ? "⚡ 已切換：賽博霓虹主題" : "🕰️ 已切換：復古發條主題", next === "cyber" ? "#7fe4ff" : PAL.SUN);
+      AudioSys.uiClick("confirm"); spawnUiFx(px, py, "confirm"); return true;
+    }
 
     if (hitRect(ui.navMute, px, py) && !["playing", "levelup", "wheel", "paused", "intro", "cutscene", "results"].includes(G.state)) {
       AudioSys.setMuted(!AudioSys.muted); AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true;

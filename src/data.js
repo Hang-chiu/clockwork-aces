@@ -225,6 +225,7 @@
     unlockedAch: new Set(store.json("achs", [])),
     stats: store.json("stats", { kills: 0, pinks: 0, drafts: 0, bosses: 0, maxWave: 0, evos: 0, switches: 0, wheels: 0 }),
     patrolAt: parseInt(store.get("patrolAt", String(Date.now() - 180000)), 10) || Date.now(),
+    theme: store.get("theme", "cyber") === "retro" ? "retro" : "cyber",
     toastQueue: [],
     _dirty: false,
     _flushAcc: 0,
@@ -253,8 +254,14 @@
       store.set("achs", JSON.stringify([...this.unlockedAch]));
       store.set("stats", JSON.stringify(this.stats));
       store.set("patrolAt", this.patrolAt);
+      store.set("theme", this.theme);
       this._dirty = false;
       this._flushAcc = 0;
+    },
+    toggleTheme() {
+      this.theme = this.theme === "cyber" ? "retro" : "cyber";
+      this.save();
+      return this.theme;
     },
     flush() {
       if (this._dirty) this.save();

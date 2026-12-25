@@ -21,8 +21,14 @@
     loadImage("bosses", "art/bosses.png");
     loadImage("cover", "art/cover.webp");
     loadImage("skyBg", "art/sky-bg.webp");
+    loadImage("coverCyber", "art/cover-cyber.webp");
+    loadImage("skyCyber", "art/sky-cyber.webp");
   }
   preload();
+
+  function isCyber() {
+    return Meta.theme === "cyber";
+  }
 
   function ready(key) {
     const im = imgs[key];
@@ -85,7 +91,9 @@
     const scale = opts.scale || 1;
     const time = opts.time || 0;
     const altPx = (opts.altPx || 22) * scale;
-    const glowColor = opts.glowColor || (facingUp ? "rgba(255, 240, 170, 0.36)" : "rgba(255, 108, 72, 0.28)");
+    const glowColor = opts.glowColor || (isCyber()
+      ? (facingUp ? "rgba(0, 245, 255, 0.42)" : "rgba(255, 42, 133, 0.34)")
+      : (facingUp ? "rgba(255, 240, 170, 0.36)" : "rgba(255, 108, 72, 0.28)"));
     const rollSquash = Math.max(0.56, 1 - Math.abs(bank) * 0.40);
     const rot = (facingUp ? 1 : -1) * bank * 0.56;
 
@@ -198,8 +206,53 @@
     ctx.closePath();
   }
 
+  function cyberPanelPath(ctx, x, y, w, h, cut = 10) {
+    const c = Math.min(cut, w * 0.22, h * 0.28);
+    ctx.beginPath();
+    ctx.moveTo(x + c, y);
+    ctx.lineTo(x + w - c, y);
+    ctx.lineTo(x + w, y + c);
+    ctx.lineTo(x + w, y + h - c);
+    ctx.lineTo(x + w - c, y + h);
+    ctx.lineTo(x + c, y + h);
+    ctx.lineTo(x, y + h - c);
+    ctx.lineTo(x, y + c);
+    ctx.closePath();
+  }
+
   function inkPanel(ctx, x, y, w, h, fill = PAL.PAPER, r = 10, lw = 2.5, shadow = false) {
     ctx.save();
+    if (isCyber()) {
+      const f = String(fill || "").toLowerCase();
+      const lightSurface = f === PAL.PAPER.toLowerCase() || f === PAL.CARD.toLowerCase()
+        || f === "#d9ecfa" || f === "#fff1c8" || f === "#ffd0ca" || f === "#cfc7b6" || f === "#d8c7a8";
+      const darkSurface = f === "#22342a" || f === "#23362b" || f === "#3d1828";
+      const hotAccent = f === PAL.RED.toLowerCase() || f === PAL.PINK.toLowerCase() || f === "#6b3848" || f === "#3d1828";
+      const drawFill = lightSurface
+        ? (f === PAL.CARD.toLowerCase() || f === "#cfc7b6" || f === "#d8c7a8" ? "rgba(22, 30, 62, 0.90)" : "rgba(12, 18, 42, 0.92)")
+        : darkSurface ? "rgba(9, 14, 34, 0.94)" : fill;
+      const borderCol = hotAccent ? "#ff2a85" : f === PAL.SUN.toLowerCase() ? "#ffe066" : "#00f5ff";
+      const cut = Math.max(4, Math.min(12, r * 0.85));
+      if (shadow) {
+        ctx.fillStyle = "rgba(0, 245, 255, 0.16)";
+        cyberPanelPath(ctx, x + 2, y + 3, w, h, cut);
+        ctx.fill();
+      }
+      ctx.fillStyle = drawFill;
+      cyberPanelPath(ctx, x, y, w, h, cut);
+      ctx.fill();
+      // Subtle top cyber glass rim reflection
+      if (lightSurface || darkSurface) {
+        ctx.fillStyle = "rgba(0, 245, 255, 0.08)";
+        ctx.fillRect(x + cut, y + 2, Math.max(0, w - cut * 2), Math.min(6, h * 0.2));
+      }
+      ctx.lineWidth = Math.max(1.8, lw * 0.85);
+      ctx.strokeStyle = borderCol;
+      cyberPanelPath(ctx, x, y, w, h, cut);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     if (shadow) {
       ctx.fillStyle = "rgba(18, 11, 7, 0.45)";
       roundRectPath(ctx, x + 3, y + 5, w, h, r);
@@ -250,19 +303,21 @@
   }
 
   function drawSkyBackdrop(ctx, W, H, time, scrollY, bgColors) {
+    const cyber = isCyber();
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    const cols = bgColors || ["#1d3d4a", "#2b5e6b", "#172d38"];
+    const cols = cyber ? ["#090c22", "#141838", "#0a0d1f"] : (bgColors || ["#1d3d4a", "#2b5e6b", "#172d38"]);
     g.addColorStop(0, cols[0]); g.addColorStop(0.5, cols[1]); g.addColorStop(1, cols[2]);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
 
-    if (ready("skyBg")) {
-      const im = imgs.skyBg;
+    const key = cyber && ready("skyCyber") ? "skyCyber" : "skyBg";
+    if (ready(key)) {
+      const im = imgs[key];
       const ih = H;
       const tileIdx = Math.floor(scrollY / ih);
       const frac = ((scrollY % ih) + ih) % ih;
       ctx.save();
-      ctx.globalAlpha = 0.72;
+      ctx.globalAlpha = cyber ? 0.86 : 0.72;
       for (const [k, y] of [[tileIdx, frac], [tileIdx - 1, frac - ih]]) {
         if (((k % 2) + 2) % 2 === 1) {
           ctx.save();
@@ -276,19 +331,30 @@
       }
       ctx.restore();
     }
+    if (cyber) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(0, 245, 255, 0.08)";
+      ctx.lineWidth = 1;
+      const step = 48;
+      const oy = ((scrollY * 0.8) % step + step) % step;
+      for (let gx = 0; gx < W; gx += step) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+      for (let gy = -step + oy; gy < H + step; gy += step) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+      ctx.restore();
+    }
     // Subtle dark atmospheric separation glaze so glowing bullets & glossy aircraft always pop cleanly
-    ctx.fillStyle = "rgba(10, 14, 24, 0.28)";
+    ctx.fillStyle = cyber ? "rgba(8, 10, 28, 0.24)" : "rgba(10, 14, 24, 0.28)";
     ctx.fillRect(0, 0, W, H);
   }
 
   function drawCoverArt(ctx, W, H) {
-    if (ready("cover")) {
-      const im = imgs.cover;
+    const key = isCyber() && ready("coverCyber") ? "coverCyber" : "cover";
+    if (ready(key)) {
+      const im = imgs[key];
       const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
       const s = Math.max(W / iw, H / ih);
       const dw = iw * s, dh = ih * s;
       ctx.drawImage(im, (W - dw) / 2, (H - dh) / 2, dw, dh);
-      ctx.fillStyle = "rgba(16, 12, 22, 0.28)";
+      ctx.fillStyle = isCyber() ? "rgba(10, 12, 32, 0.26)" : "rgba(16, 12, 22, 0.28)";
       ctx.fillRect(0, 0, W, H);
     } else {
       drawSkyBackdrop(ctx, W, H, 0, 0);
@@ -296,6 +362,6 @@
   }
 
   window.CA_ART = {
-    imgs, ready, drawCell, drawAircraft3D, roundRectPath, inkPanel, inkLabel, drawSkinAura, drawSkyBackdrop, drawCoverArt,
+    imgs, ready, isCyber, drawCell, drawAircraft3D, roundRectPath, inkPanel, inkLabel, drawSkinAura, drawSkyBackdrop, drawCoverArt,
   };
 })();

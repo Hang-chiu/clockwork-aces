@@ -28,6 +28,7 @@
     slowMo: 1,
     slowT: 0,
     bossIntroT: 0,
+    glitchT: 0,
   };
 
   // Floating comic damage numbers & screen-space bar-shatter shards (rendered crisp on 2D overlay canvas)
@@ -75,7 +76,9 @@
 
   const cellTexCache = { pilots: [], enemies: [], bosses: [] };
   let skyTex = null;
+  let skyTexKey = "";
   let skySpriteA = null, skySpriteB = null;
+  let cyberGridTex = null, cyberGridSprite = null;
   const bgIslands = [];
   const bgGears = [];
   const midClouds = [];
@@ -585,6 +588,9 @@
       rig.body.tint = skinTint ? hexNum(skinTint, 0xffffff) : 0xffffff;
     }
 
+    rig.exhaust.tint = (Meta.theme === "cyber")
+      ? (rig.facingUp ? 0x00f5ff : 0xff2a85)
+      : (rig.facingUp ? 0xffc857 : 0xff6242);
     const flicker = 0.78 + Math.sin(time * 48 + rig.phase) * 0.26;
     rig.exhaust.scale.set((rig.size / 145) * 0.75 * flicker, (rig.size / 110) * 1.15 * flicker);
     rig.exhaust.alpha = 0.62 + Math.sin(time * 35 + rig.phase) * 0.2;
@@ -755,6 +761,7 @@
           spawnDebris(ev.x, ev.y, 7, col, false);
         }
       } else if (ev.t === "phase") {
+        if (Meta.theme === "cyber") cam.glitchT = 0.22;
         C.G.hitStop = 0.11;
         cam.slowMo = 0.35; cam.slowT = 0.28;
         cam.targetZoom = 1.09; cam.targetFx = clamp(ev.x / W, 0.3, 0.7); cam.targetFy = clamp(ev.y / H, 0.2, 0.5);
@@ -768,6 +775,7 @@
         cam.targetZoom = 1.10; cam.targetFx = 0.5; cam.targetFy = 0.24;
         cam.shake = Math.max(cam.shake, 8);
       } else if (ev.t === "bossDie") {
+        if (Meta.theme === "cyber") cam.glitchT = 0.34;
         cam.slowMo = 0.24; cam.slowT = 0.95;
         cam.targetZoom = 1.15; cam.targetFx = clamp(ev.x / W, 0.3, 0.7); cam.targetFy = clamp(ev.y / H, 0.2, 0.55);
         cam.shake = 22;
@@ -811,6 +819,7 @@
       } else if (ev.t === "bombDrop") {
         spawnAnimatedVfx(fxTex.sparkFrames, ev.x, ev.y, 0.65 * sc, 24, 0xffd34d, true);
       } else if (ev.t === "bombImpact") {
+        if (Meta.theme === "cyber" && ev.final) cam.glitchT = 0.2;
         const big = ev.final ? 2.1 : 1.55;
         cam.shake = Math.max(cam.shake, ev.final ? 20 : 12);
         cam.targetZoom = ev.final ? 1.11 : 1.06; cam.targetFx = clamp(ev.x / W, 0.25, 0.75); cam.targetFy = clamp(ev.y / H, 0.2, 0.65);
@@ -822,6 +831,7 @@
         cam.targetZoom = 1.07; cam.targetFx = 0.5; cam.targetFy = 0.5;
         spawnShockwave(ev.x, ev.y, 2.8 * sc, ev.t === "ult" ? 0xff4fa3 : 0xffd34d, 0.55);
       } else if (ev.t === "hurt" || ev.t === "shield") {
+        if (Meta.theme === "cyber" && ev.t === "hurt") cam.glitchT = 0.18;
         cam.shake = Math.max(cam.shake, ev.t === "hurt" ? 16 : 9);
         spawnShockwave(ev.x, ev.y, 1.4 * sc, ev.t === "hurt" ? 0xff4b4b : 0x7fe4ff, 0.35);
       }
@@ -935,14 +945,39 @@
 
   function updateParallax(realDt, playDt) {
     if (!active) return;
-    if (!skyTex && ready("skyBg")) {
-      skyTex = PIXI.Texture.from(imgs.skyBg);
+    const cyber = Meta.theme === "cyber";
+    const wantKey = cyber && ready("skyCyber") ? "skyCyber" : "skyBg";
+    if (wantKey !== skyTexKey && ready(wantKey)) {
+      skyTexKey = wantKey;
+      skyTex = PIXI.Texture.from(imgs[wantKey]);
       skySpriteA.texture = skyTex;
       skySpriteB.texture = skyTex;
       skySpriteB.visible = true;
     }
+    if (!cyberGridTex && cyber && typeof document !== "undefined") {
+      cyberGridTex = makeCanvasTex(192, 192, (g) => {
+        g.strokeStyle = "rgba(0, 245, 255, 0.14)";
+        g.lineWidth = 1.2;
+        for (let i = 0; i <= 192; i += 48) {
+          g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 192); g.stroke();
+          g.beginPath(); g.moveTo(0, i); g.lineTo(192, i); g.stroke();
+        }
+        g.fillStyle = "rgba(255, 42, 133, 0.25)";
+        g.fillRect(46, 46, 4, 4); g.fillRect(142, 142, 4, 4);
+      });
+      cyberGridSprite = new PIXI.TilingSprite(cyberGridTex, W, H);
+      cyberGridSprite.alpha = 0.7;
+      bgLayer.addChildAt(cyberGridSprite, Math.min(2, bgLayer.children.length));
+    }
+    if (cyberGridSprite) {
+      cyberGridSprite.visible = cyber;
+      if (cyber) {
+        cyberGridSprite.width = W; cyberGridSprite.height = H;
+        cyberGridSprite.tilePosition.y += 48 * sc * playDt;
+      }
+    }
     const ch = CHAPTERS[(C.G.chapterId || 1) - 1] || CHAPTERS[0];
-    const tintCol = hexNum(ch.bg[1], 0x83b8db);
+    const tintCol = cyber ? 0x101633 : hexNum(ch.bg[1], 0x83b8db);
     if (skyTex) {
       const ih = H;
       const scroll = C.G.skyY * 0.65;
@@ -954,8 +989,8 @@
         const flip = ((k % 2) + 2) % 2 === 1;
         sp.scale.y = (ih / skyTex.height) * (flip ? -1 : 1);
         sp.position.set(0, flip ? y + ih : y);
-        sp.tint = 0xe8f0f6;
-        sp.alpha = 0.85;
+        sp.tint = cyber ? 0xdff5ff : 0xe8f0f6;
+        sp.alpha = cyber ? 0.90 : 0.85;
       }
     } else {
       skySpriteA.width = W; skySpriteA.height = H; skySpriteA.tint = tintCol;
@@ -965,19 +1000,27 @@
     const mv = playDt;
     for (const o of bgIslands) {
       o.sp.y += o.spd * sc * mv;
+      o.sp.tint = cyber ? 0x4b689c : 0xffffff;
+      o.sp.alpha = cyber ? 0.24 : 0.38;
       if (o.sp.y > H + 110 * sc) { o.sp.y = -110 * sc; o.sp.x = rand(40 * sc, W - 40 * sc); }
     }
     for (const o of bgGears) {
       o.sp.y += o.spd * sc * mv;
+      o.sp.tint = cyber ? 0x00e5ff : 0xe8c47a;
+      o.sp.alpha = cyber ? 0.16 : 0.14;
       o.sp.rotation += o.rotSpd * realDt;
       if (o.sp.y > H + 140 * sc) { o.sp.y = -140 * sc; }
     }
     for (const o of midClouds) {
       o.sp.y += o.spd * sc * mv;
+      o.sp.tint = cyber ? 0x3b2c68 : 0xffffff;
+      o.sp.alpha = cyber ? 0.22 : 0.38;
       if (o.sp.y > H + 90 * sc) { o.sp.y = -90 * sc; o.sp.x = rand(-20 * sc, W + 20 * sc); }
     }
     for (const o of fgWisps) {
       o.sp.y += o.spd * sc * mv;
+      o.sp.tint = cyber ? 0x00f5ff : 0xffffff;
+      o.sp.alpha = cyber ? 0.14 : 0.24;
       if (o.sp.y > H + 70 * sc) { o.sp.y = -70 * sc; o.sp.x = rand(0, W); }
     }
   }
@@ -993,6 +1036,7 @@
 
   function updateAndRender(realDt, playDt) {
     consumeEvents();
+    if (cam.glitchT > 0) cam.glitchT = Math.max(0, cam.glitchT - realDt);
 
     if (cam.slowT > 0) {
       cam.slowT = Math.max(0, cam.slowT - realDt);
@@ -1264,6 +1308,7 @@
     cam.slowMo = 1;
     cam.slowT = 0;
     cam.bossIntroT = 0;
+    cam.glitchT = 0;
     dmgNums.length = 0;
     barShards.length = 0;
     chainBooms.length = 0;
@@ -1292,6 +1337,23 @@
       ctx.fillStyle = s.col; ctx.strokeStyle = PAL.INK; ctx.lineWidth = 2 * sc;
       ctx.fillRect(-s.w / 2, -s.h / 2, s.w, s.h);
       ctx.strokeRect(-s.w / 2, -s.h / 2, s.w, s.h);
+      ctx.restore();
+    }
+    if (Meta.theme === "cyber") {
+      // Subtle cyberpunk CRT horizontal scanlines
+      ctx.save();
+      ctx.fillStyle = "rgba(0, 245, 255, 0.032)";
+      for (let sy = 0; sy < H; sy += 6) ctx.fillRect(0, sy, W, 1);
+      // Chromatic RGB horizontal glitch slices on heavy impact / phase break / hurt
+      if (cam.glitchT > 0) {
+        const a = Math.min(0.42, cam.glitchT * 2.2);
+        for (let k = 0; k < 5; k++) {
+          const gy = Math.random() * H;
+          const gh = 4 + Math.random() * 14;
+          ctx.fillStyle = k % 2 === 0 ? "rgba(0, 245, 255, " + a + ")" : "rgba(255, 42, 133, " + a + ")";
+          ctx.fillRect(0, gy, W, gh);
+        }
+      }
       ctx.restore();
     }
   }

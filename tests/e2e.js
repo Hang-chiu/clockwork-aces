@@ -591,8 +591,31 @@ async function runTests() {
   assert.ok(COMBAT.drops.length >= drops0 + 2, "Killing elite converts nearby enemy bullets into gold gem drops");
   renderFrame();
 
-  // 12) Desktop 1280x760 responsive layout sanity
-  console.log("12) Verifying desktop 1280x760 responsive viewport...");
+  // 12) Cyberpunk / Retro dual art theme assets, toggle & full-screen render check
+  console.log("12) Verifying Cyberpunk/Retro art theme assets, toggle, and rendering...");
+  for (const rel of ["art/cover-cyber.webp", "art/sky-cyber.webp"]) {
+    const st = fs.statSync(path.join(ROOT, rel));
+    assert.ok(st.size > 10000, rel + " must exist and be > 10KB (got " + st.size + ")");
+  }
+  assert.strictEqual(Meta.theme, "cyber", "Default art theme should be cyber");
+  for (const th of ["cyber", "retro", "cyber"]) {
+    Meta.theme = th;
+    for (const st of ["intro", "menu", "story", "hangar", "shop", "achievements", "results"]) {
+      G.state = st;
+      if (st === "results") G.results = { cleared: true, bonusPts: 100, starsEarned: 2, stageStars: 3, criteria: [{ ok: true, text: "test" }] };
+      renderFrame();
+    }
+  }
+  G.state = "menu";
+  renderFrame();
+  assert.ok(UI.ui.navTheme, "Top bar exposes theme toggle button");
+  onDown(UI.ui.navTheme.x + 4, UI.ui.navTheme.y + 4);
+  assert.strictEqual(Meta.theme, "retro", "Theme toggle switches cyber -> retro");
+  onDown(UI.ui.navTheme.x + 4, UI.ui.navTheme.y + 4);
+  assert.strictEqual(Meta.theme, "cyber", "Theme toggle switches retro -> cyber");
+
+  // 13) Desktop 1280x760 responsive layout sanity
+  console.log("13) Verifying desktop 1280x760 responsive viewport...");
   const desk = createHarness(1280, 760);
   desk.COMBAT.startRun("challenge", 1, true);
   for (let i = 0; i < 10; i++) { desk.updateFrame(0.03); desk.renderFrame(); }
