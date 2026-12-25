@@ -31,10 +31,13 @@
     crate:       ["audio/sfx_crate.mp3", 0.56],
     coin:        ["audio/sfx_coin.mp3", 0.40],
     stamp:       ["audio/sfx_stamp.mp3", 0.66],
-    bombLaunch:  ["audio/sfx_bomb_launch.mp3", 0.68],
+    bombLaunch:  ["audio/sfx_bomb_launch.mp3", 0.96],
     bombWhistle: ["audio/sfx_bomb_whistle.mp3", 0.34],
     hurt:        ["audio/sfx_hurt.mp3", 0.72],
     bossEnter:   ["audio/sfx_boss_enter.mp3", 0.76],
+    graze:       ["audio/sfx_graze.mp3", 0.38],
+    bulletTime:  ["audio/sfx_bullet_time.mp3", 0.60],
+    eliteCancel: ["audio/sfx_elite_cancel.mp3", 0.74],
   };
 
   const nowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -77,7 +80,7 @@
           this.sfx[k] = new window.Howl({
             src: [src],
             volume: vol,
-            pool: k === "shoot" || k === "hit" ? 8 : 4,
+            pool: k === "shoot" || k === "hit" || k === "graze" ? 8 : 4,
             preload: true,
           });
         }
@@ -182,6 +185,9 @@
     bombWhistle() { this.play("bombWhistle", 1.05 + (Math.random() - 0.5) * 0.14, 50); },
     hurt() { this.play("hurt", 0.88, 120); },
     introFanfare() { this.play("evo", 1.0, 300, 0.8); },
+    graze() { this.play("graze", 1.0 + (Math.random() - 0.5) * 0.12, 60); },
+    bulletTime() { this.play("bulletTime", 1.0, 250); },
+    eliteCancel() { this.play("eliteCancel", 1.0, 120); },
   };
 
   window.CA_AUDIO = { AudioSys, SFX_FILES };

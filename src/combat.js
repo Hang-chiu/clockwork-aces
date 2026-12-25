@@ -867,6 +867,7 @@
           if (canceled > 0) {
             emit("cancel", { x: e.x, y: e.y, count: canceled });
             texts.push({ x: e.x, y: e.y - 36 * sc, text: "CLEAR CANCEL! +" + canceled, comic: true, life: 0.9, max: 0.9, color: PAL.SUN, vy: -34 });
+            AudioSys.eliteCancel();
           }
         }
         if (e.squadId != null && G.squadCounts[e.squadId] > 0) {
@@ -1493,6 +1494,7 @@
     if (!prevAbsorbing && player.absorbing && G.bulletTimeCd <= 0) {
       G.bulletTimeT = 0.38;
       G.bulletTimeCd = 3.2;
+      AudioSys.bulletTime();
     }
     if (player.absorbing) {
       const pullR = (135 + (player.plugins.pinkstar || 0) * 28) * sc;
@@ -1742,7 +1744,7 @@
         if (G.ultCharge >= 1) G.ultReady = true;
         G.partnerCharge = Math.min(1, G.partnerCharge + 0.022);
         emit("graze", { x: (eb.x + player.x) / 2, y: (eb.y + player.y) / 2 });
-        AudioSys.wheelTick();
+        AudioSys.graze();
       }
     }
     for (const e of enemies) {
