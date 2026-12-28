@@ -921,16 +921,63 @@
     ctx.fillText(G.ultReady ? "發動奧義!" : Math.round(G.ultCharge * 100) + "%", ub.x + ub.w / 2, ub.y + ub.h * 0.72);
     ctx.restore();
 
-    // Chalkboard Wave Transition Card
+    // Top-right Compact Combo Decay Gauge
+    if (G.combo >= 2) {
+      const col = G.combo >= 50 ? "#ff2a85" : G.combo >= 25 ? "#ffe066" : G.combo >= 10 ? "#00f5ff" : "#ffd34d";
+      const rx = W - 14 * sc, ry = 58 * sc;
+      const bw = 74 * sc, bh = 5.5 * sc;
+      const frac = clamp(G.comboT / 2.6, 0, 1);
+      ctx.save();
+      ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.font = "italic 900 " + (16 * sc) + "px sans-serif";
+      inkLabel(ctx, G.combo + "x", rx, ry, col, PAL.INK, 3.2 * sc);
+      ctx.fillStyle = "rgba(8, 12, 24, 0.78)";
+      roundRectPath(ctx, rx - bw, ry + 11 * sc, bw, bh, 3 * sc); ctx.fill();
+      ctx.fillStyle = col;
+      roundRectPath(ctx, rx - bw + 1 * sc, ry + 12 * sc, Math.max(2 * sc, (bw - 2 * sc) * frac), bh - 2 * sc, 2 * sc); ctx.fill();
+      ctx.restore();
+    }
+
+    // Translucent Combo Milestone Callout (non-blocking)
+    if (G.comboMilestoneT > 0 && G.comboMilestoneText) {
+      const p = clamp(G.comboMilestoneT / 1.15, 0, 1);
+      const scalePop = p > 0.8 ? 1 + (p - 0.8) * 1.4 : 1;
+      const alpha = p < 0.35 ? p / 0.35 : 0.9;
+      ctx.save();
+      ctx.translate(W / 2, 104 * sc);
+      ctx.scale(scalePop, scalePop);
+      ctx.globalAlpha = alpha;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "italic 900 " + (22 * sc) + "px sans-serif";
+      const mCol = G.combo >= 50 ? "#ff2a85" : G.combo >= 25 ? "#ffe066" : "#00f5ff";
+      inkLabel(ctx, G.comboMilestoneText, 0, 0, mCol, PAL.INK, 4.2 * sc);
+      ctx.restore();
+    }
+
+    // Wave Transition Banner (translucent cyber scanline ribbon vs retro chalkboard)
     if (G.chalkBannerT > 0) {
       const k = clamp(G.chalkBannerT / 0.35, 0, 1);
       ctx.save(); ctx.globalAlpha = k;
-      inkPanel(ctx, W / 2 - 140 * sc, 118 * sc, 280 * sc, 56 * sc, "#23362b", 12 * sc, 3.5 * sc, 4 * sc);
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = PAL.PAPER;
-      ctx.fillText(G.chalkTitle, W / 2, 138 * sc);
-      ctx.font = "800 " + (10.5 * sc) + "px sans-serif"; ctx.fillStyle = PAL.SUN;
-      ctx.fillText(G.chalkSub, W / 2, 158 * sc);
+      if (isCyber()) {
+        const bh = 54 * sc, by = 118 * sc;
+        ctx.fillStyle = "rgba(6, 14, 28, 0.52)";
+        ctx.fillRect(0, by, W, bh);
+        ctx.fillStyle = "#00f5ff";
+        ctx.fillRect(0, by, W, 2 * sc);
+        ctx.fillRect(0, by + bh - 2 * sc, W, 2 * sc);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "900 " + (16 * sc) + "px sans-serif";
+        inkLabel(ctx, G.chalkTitle, W / 2, by + 20 * sc, "#e6ffff", "#061020", 3 * sc);
+        ctx.font = "800 " + (10.5 * sc) + "px sans-serif";
+        inkLabel(ctx, G.chalkSub, W / 2, by + 40 * sc, "#00f5ff", "#061020", 2.4 * sc);
+      } else {
+        inkPanel(ctx, W / 2 - 140 * sc, 118 * sc, 280 * sc, 56 * sc, "#23362b", 12 * sc, 3.5 * sc, 4 * sc);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = PAL.PAPER;
+        ctx.fillText(G.chalkTitle, W / 2, 138 * sc);
+        ctx.font = "800 " + (10.5 * sc) + "px sans-serif"; ctx.fillStyle = PAL.SUN;
+        ctx.fillText(G.chalkSub, W / 2, 158 * sc);
+      }
       ctx.restore();
     }
 

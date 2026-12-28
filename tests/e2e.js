@@ -600,6 +600,36 @@ async function runTests() {
   }
   renderFrame();
   COMBAT.drops.length = savedDropsLen;
+  // v12: Combo milestone (10x CHAIN!), point-blank 1.25x bonus, and fair hit bullet-clear pulse
+  while (G.state === "levelup" && G.draft) COMBAT.pickDraft(0);
+  G.hitStop = 0; G.state = "playing";
+  G.combo = 9; G.comboT = 2.6; G.comboMilestoneT = 0; G.comboMilestoneText = "";
+  pl2.invuln = 0;
+  COMBAT.shootEnemyBullet(pl2.x + 28 * COMBAT.sc, pl2.y, 0, 0, { noPink: true, r: 5 });
+  updateFrame(0.016);
+  assert.strictEqual(G.combo, 10, "Graze pushes combo to 10 (state=" + G.state + ")");
+  assert.ok(G.comboMilestoneT > 0 && G.comboMilestoneText.includes("10x"), "Combo milestone triggers at 10x");
+  renderFrame(); // exercises combo decay gauge + translucent milestone banner
+  // Point-blank bonus test (player right next to enemy -> 1.25x damage)
+  G.hitStop = 0; G.state = "playing";
+  pl2.x = 215 * COMBAT.sc; pl2.y = 420 * COMBAT.sc;
+  COMBAT.spawnEnemy({ id: "grunt", name: "pb", index: 0, hp: 100, r: 22, speed: 0, score: 100, color: "#fff", large: false }, pl2.x, pl2.y - 50 * COMBAT.sc);
+  const ePB = COMBAT.enemies[COMBAT.enemies.length - 1];
+  ePB.hp = 100; ePB.maxhp = 100;
+  COMBAT.bullets.push({ x: ePB.x, y: ePB.y, vx: 0, vy: 0, r: 10, dmg: 10, style: "brass" });
+  updateFrame(0.016);
+  assert.ok(ePB.hp <= 87.6, "Point-blank hit should apply 1.25x damage (got hp=" + ePB.hp + ")");
+  ePB.dead = true;
+  // Fair hit recovery bullet-clear pulse
+  G.hitStop = 0; G.state = "playing";
+  COMBAT.ebullets.length = 0;
+  pl2.invuln = 0; pl2.shield = 1; pl2.absorbing = false;
+  COMBAT.shootEnemyBullet(pl2.x, pl2.y, 0, 0, { noPink: true, r: 6 }); // direct hit
+  COMBAT.shootEnemyBullet(pl2.x + 80 * COMBAT.sc, pl2.y, 0, 0, { noPink: true, r: 6 }); // inside clear radius
+  COMBAT.shootEnemyBullet(pl2.x + 220 * COMBAT.sc, pl2.y, 0, 0, { noPink: true, r: 6 }); // outside clear radius
+  updateFrame(0.016);
+  assert.strictEqual(COMBAT.ebullets.length, 1, "Hit recovery clears nearby enemy bullets while leaving distant bullet");
+  renderFrame();
 
   // 12) Cyberpunk / Retro dual art theme assets, toggle & full-screen render check
   console.log("12) Verifying Cyberpunk/Retro art theme assets, toggle, and rendering...");

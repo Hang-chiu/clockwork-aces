@@ -48,6 +48,10 @@
     score: 0,
     combo: 0,
     comboT: 0,
+    closePopCd: 0,
+    grazeFlashT: 0,
+    comboMilestoneT: 0,
+    comboMilestoneText: "",
     pinks: 0,
     graze: 0,
     bulletTimeT: 0,
@@ -113,6 +117,10 @@
     G.ultActiveT = 0;
     G.shake = 0;
     G.flash = 0;
+    G.closePopCd = 0;
+    G.grazeFlashT = 0;
+    G.comboMilestoneT = 0;
+    G.comboMilestoneText = "";
     resetPixiCam();
   }
 
@@ -172,6 +180,7 @@
     G.state = "playing";
     G.time = 0; G.wave = 1; G.waveMax = mode === "story" ? ch.waves : 999;
     G.killsWave = 0; G.killGoal = 8; G.score = 0; G.combo = 0; G.comboT = 0;
+    G.closePopCd = 0; G.grazeFlashT = 0; G.comboMilestoneT = 0; G.comboMilestoneText = "";
     G.pinks = 0; G.graze = 0; G.bulletTimeT = 0; G.bulletTimeCd = 0;
     G.squadSeq = 0; G.squadCounts = Object.create(null); G.formIdx = 0;
     G.hitsTaken = 0; G.bossActive = false; G.bossNum = 0;
@@ -847,7 +856,7 @@
       if (e.type === "boss") {
         onBossDefeat(e);
       } else {
-        G.combo++; G.comboT = 2.6; G.killsWave++;
+        bumpCombo(); G.killsWave++;
         emit("kill", { e, x: e.x, y: e.y, r: e.r, large: e.large, color: e.color, combo: G.combo });
         Meta.incStat("kills", 1);
         G.score += Math.round((e.score || 120) * (1 + Math.min(3, G.combo * 0.08)));
@@ -916,12 +925,45 @@
     }
   }
 
+  const COMBO_MILESTONES = {
+    10: "10x CHAIN!",
+    25: "25x HYPER CHAIN!",
+    50: "50x ACE GOD!",
+    100: "100x UNSTOPPABLE!",
+  };
+
+  function bumpCombo() {
+    G.combo++;
+    G.comboT = 2.6;
+    const msg = COMBO_MILESTONES[G.combo];
+    if (msg) {
+      G.comboMilestoneT = 1.15;
+      G.comboMilestoneText = msg;
+    }
+  }
+
+  function clearBulletsInRadius(rad, color) {
+    for (const eb of ebullets) {
+      if (!eb.dead && Math.hypot(eb.x - player.x, eb.y - player.y) <= rad) {
+        eb.dead = true;
+        if (particles.length < 300) {
+          for (let k = 0; k < 2; k++) {
+            const a = rand(0, TAU), sp = rand(80, 180) * sc;
+            particles.push({ x: eb.x, y: eb.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, fx: "spark", angle: a, size: 3 * sc, life: 0.22, max: 0.22, color });
+          }
+        }
+      }
+    }
+    particles.push({ x: player.x, y: player.y, vx: 0, vy: 0, fx: "shock", angle: 0, size: rad, life: 0.36, max: 0.36, color });
+  }
+
   function hitPlayer() {
     if (!player || player.invuln > 0) return;
     if (player.shield > 0) {
       emit("shield", { x: player.x, y: player.y });
       player.shield--;
       player.invuln = 1.3 + (player.plugins.armor || 0) * 0.3;
+      clearBulletsInRadius(120 * sc, "#7fe4ff");
       explode(player.x, player.y, "#7fe4ff", 14, 34 * sc);
       texts.push({ x: player.x, y: player.y - 32 * sc, text: "護盾抵擋!", comic: true, life: 0.75, max: 0.75, color: "#7fe4ff", vy: -30 });
       AudioSys.barBreak();
@@ -932,6 +974,7 @@
     player.lives--;
     player.invuln = 1.8 + (player.plugins.armor || 0) * 0.35;
     G.shake = 14; G.flash = 0.4; G.flashColor = "220,50,50";
+    clearBulletsInRadius(155 * sc, "#ff4b4b");
     AudioSys.hurt();
     explode(player.x, player.y, "#ff4b4b", 18, 40 * sc);
     if (player.lives <= 0) {
@@ -1403,6 +1446,9 @@
     if (G.shake > 0) G.shake = Math.max(0, G.shake - 32 * dt);
     if (G.flash > 0) G.flash = Math.max(0, G.flash - 2 * dt);
     if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
+    if (G.closePopCd > 0) G.closePopCd = Math.max(0, G.closePopCd - dt);
+    if (G.grazeFlashT > 0) G.grazeFlashT = Math.max(0, G.grazeFlashT - dt);
+    if (G.comboMilestoneT > 0) G.comboMilestoneT = Math.max(0, G.comboMilestoneT - dt);
     if (G.ultActiveT > 0) {
       G.ultActiveT = Math.max(0, G.ultActiveT - dt);
       if (G.ultActiveT <= 0) { G.ultFx = null; G.ultKind = null; G.ultSlowT = 0; }
@@ -1704,7 +1750,16 @@
       for (const e of enemies) {
         if (e.dead || (b.hits && b.hits.has(e))) continue;
         if (Math.hypot(b.x - e.x, b.y - e.y) <= b.r + e.r * 1.1) {
-          damageEnemy(e, b.dmg, b.x, b.y);
+          const isPointBlank = player && Math.hypot(e.x - player.x, e.y - player.y) <= 135 * sc + e.r;
+          const hitDmg = isPointBlank ? b.dmg * 1.25 : b.dmg;
+          if (isPointBlank) {
+            G.score += 15;
+            if (G.closePopCd <= 0) {
+              G.closePopCd = 0.45;
+              texts.push({ x: e.x, y: e.y - e.r - 12 * sc, text: "CLOSE! ×1.25", comic: true, life: 0.65, max: 0.65, color: "#00f5ff", vy: -32 });
+            }
+          }
+          damageEnemy(e, hitDmg, b.x, b.y);
           if (b.firework) {
             b.firework = false;
             for (const ot of enemies) if (ot !== e && !ot.dead && Math.hypot(ot.x - b.x, ot.y - b.y) <= 58 * sc + ot.r) damageEnemy(ot, b.dmg * 0.6);
@@ -1734,11 +1789,12 @@
       if (dist <= eb.r + player.r * 0.72) {
         if (eb.pink && player.absorbing) absorbPink(eb);
         else { eb.dead = true; hitPlayer(); }
-        ebullets.splice(i, 1);
+        eb.dead = true;
       } else if (!eb.grazed && !eb.dead && dist <= eb.r + player.r * 2.55) {
         eb.grazed = true;
         G.graze++;
-        G.combo++; G.comboT = 2.6;
+        bumpCombo();
+        G.grazeFlashT = 0.28;
         G.score += 35;
         G.ultCharge = Math.min(1, G.ultCharge + 0.018);
         if (G.ultCharge >= 1) G.ultReady = true;
@@ -1746,6 +1802,9 @@
         emit("graze", { x: (eb.x + player.x) / 2, y: (eb.y + player.y) / 2 });
         AudioSys.graze();
       }
+    }
+    for (let i = ebullets.length - 1; i >= 0; i--) {
+      if (ebullets[i].dead) ebullets.splice(i, 1);
     }
     for (const e of enemies) {
       if (!e.dead && Math.hypot(e.x - player.x, e.y - player.y) <= e.r * 0.75 + player.r * 0.7) {
@@ -2327,9 +2386,26 @@
           inkLabel(ctx, bd.trim(), player.x, player.y - 42 * sc, player.focusT > 0 ? PAL.CYAN : PAL.SUN, PAL.INK, 3 * sc);
           ctx.restore();
         }
-        // True tiny center hitbox dot
-        ctx.fillStyle = PAL.INK; ctx.beginPath(); ctx.arc(player.x, player.y, 4 * sc, 0, TAU); ctx.fill();
-        ctx.fillStyle = PAL.PAPER; ctx.beginPath(); ctx.arc(player.x, player.y, 2 * sc, 0, TAU); ctx.fill();
+        // 擦彈感應外環（平時淡青虛線，擦彈瞬間發亮）
+        const grazeAlpha = G.grazeFlashT > 0 ? clamp(0.28 + (G.grazeFlashT / 0.28) * 0.5, 0, 0.78) : 0.16;
+        ctx.save();
+        ctx.strokeStyle = "rgba(0, 245, 255, " + grazeAlpha + ")";
+        ctx.lineWidth = (G.grazeFlashT > 0 ? 2.4 : 1.4) * sc;
+        ctx.setLineDash([6 * sc, 6 * sc]);
+        ctx.beginPath(); ctx.arc(player.x, player.y, player.r * 2.55, 0, TAU); ctx.stroke();
+        ctx.restore();
+        // 精準微判定核心（深色高對比外框＋脈動霓虹能量環＋純白亮點）
+        const corePulse = 1 + 0.14 * Math.sin(G.time * 11);
+        const coreR = Math.max(4.6 * sc, player.r * 0.62);
+        ctx.save();
+        ctx.fillStyle = "rgba(10, 14, 24, 0.85)";
+        ctx.beginPath(); ctx.arc(player.x, player.y, coreR + 2.2 * sc, 0, TAU); ctx.fill();
+        ctx.strokeStyle = player.absorbing ? "#ff2a85" : "#00f5ff";
+        ctx.lineWidth = 2.0 * sc;
+        ctx.beginPath(); ctx.arc(player.x, player.y, coreR * corePulse, 0, TAU); ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(player.x, player.y, Math.max(2.6 * sc, coreR * 0.52), 0, TAU); ctx.fill();
+        ctx.restore();
       }
     }
 

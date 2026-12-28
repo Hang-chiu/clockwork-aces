@@ -337,9 +337,10 @@
       g.lineTo(10, 14); g.lineTo(5, 8); g.lineTo(0, 24); g.lineTo(-5, 8); g.lineTo(-10, 14);
       g.lineTo(-15, 4); g.quadraticCurveTo(-15, -14, 0, -24);
       g.closePath(); g.fill(); g.stroke();
-      const core = g.createRadialGradient(0, -6, 2, 0, -4, 11);
-      core.addColorStop(0, "#ffffff"); core.addColorStop(0.6, "#ffe066"); core.addColorStop(1, "#ff7828");
-      g.fillStyle = core; g.beginPath(); g.arc(0, -4, 10.5, 0, TAU); g.fill();
+      const core = g.createRadialGradient(0, -5, 1.5, 0, -4, 11.5);
+      core.addColorStop(0, "#ffffff"); core.addColorStop(0.55, "#fff4b8"); core.addColorStop(0.82, "#ff7828"); core.addColorStop(1, "#3b0a0a");
+      g.fillStyle = core; g.beginPath(); g.arc(0, -4, 11, 0, TAU); g.fill();
+      g.fillStyle = "#ffffff"; g.beginPath(); g.arc(0, -5, 7.2, 0, TAU); g.fill();
       g.restore();
     });
 
@@ -347,14 +348,15 @@
     fxTex.eNeedle = makeCanvasTex(44, 76, (g) => {
       g.save(); g.translate(22, 38);
       const gl = g.createRadialGradient(0, 0, 2, 0, 0, 22);
-      gl.addColorStop(0, "rgba(255,90,90,0.65)"); gl.addColorStop(1, "rgba(255,50,50,0)");
+      gl.addColorStop(0, "rgba(255,60,90,0.82)"); gl.addColorStop(1, "rgba(255,30,60,0)");
       g.fillStyle = gl; g.fillRect(-22, -36, 44, 72);
       const sh = g.createLinearGradient(-9, 0, 9, 0);
       sh.addColorStop(0, "#5c1d2e"); sh.addColorStop(0.45, "#ffd2c2"); sh.addColorStop(1, "#7d2230");
       g.fillStyle = sh; g.strokeStyle = "#1b110c"; g.lineWidth = 2.6;
       g.beginPath(); g.moveTo(0, -30); g.lineTo(9, 4); g.lineTo(3, 24); g.lineTo(0, 16); g.lineTo(-3, 24); g.lineTo(-9, 4); g.closePath();
       g.fill(); g.stroke();
-      g.fillStyle = "#ff7854"; g.beginPath(); g.ellipse(0, -6, 2.5, 12, 0, 0, TAU); g.fill();
+      g.fillStyle = "#ff2a55"; g.beginPath(); g.ellipse(0, -5, 4.4, 15, 0, 0, TAU); g.fill();
+      g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(0, -6, 2.4, 12.5, 0, 0, TAU); g.fill();
       g.restore();
     });
 
@@ -370,9 +372,10 @@
         if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r); else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
       }
       g.closePath(); g.fill(); g.stroke();
-      const eye = g.createRadialGradient(-2, -2, 1, 0, 0, 10);
-      eye.addColorStop(0, "#fff8dc"); eye.addColorStop(0.45, "#ff4b4b"); eye.addColorStop(1, "#6b1515");
-      g.fillStyle = eye; g.beginPath(); g.arc(0, 0, 9.5, 0, TAU); g.fill(); g.stroke();
+      const eye = g.createRadialGradient(-1, -1, 1, 0, 0, 10.5);
+      eye.addColorStop(0, "#ffffff"); eye.addColorStop(0.55, "#ff2a2a"); eye.addColorStop(1, "#5c0a0a");
+      g.fillStyle = eye; g.beginPath(); g.arc(0, 0, 10.5, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = "#ffffff"; g.beginPath(); g.arc(0, 0, 5.4, 0, TAU); g.fill();
       g.restore();
     });
 
