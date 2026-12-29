@@ -982,7 +982,8 @@
     for (const [btn, lbl, col] of [[buttons.mute, AudioSys.muted ? "🔇" : "🔊", AudioSys.muted ? "#d8c7a8" : PAL.PAPER], [buttons.pause, "⏸", PAL.SUN]]) {
       inkPanel(ctx, btn.x, btn.y, btn.w, btn.h, col, 10 * sc, 2.5 * sc, 2 * sc);
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + (15 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+      ctx.font = "900 " + (15 * sc) + "px sans-serif";
+      ctx.fillStyle = col === PAL.PAPER ? tInk() : PAL.INK;
       ctx.fillText(lbl, btn.x + btn.w / 2, btn.y + btn.h / 2);
     }
 
@@ -1195,7 +1196,7 @@
         const pairName = c.kind === "weapon" ? PLUGINS[c.pairId].name : TECHS[c.pairId].name;
         const evoName = c.kind === "weapon" ? TECHS[c.id].evoName : TECHS[c.pairId].evoName;
         ctx.font = "900 " + (11 * sc) + "px sans-serif";
-        ctx.fillStyle = isEvo ? PAL.PINK : PAL.RED;
+        ctx.fillStyle = isEvo ? PAL.PINK : tAccent();
         ctx.fillText((isEvo ? "★ 共鳴進化就緒 → " : "EVO 搭配 [" + pairName + "] → ") + evoName, r.x + 62 * sc, r.y + 88 * sc);
       }
     });
@@ -1222,19 +1223,27 @@
     const segA = TAU / n;
 
     // Wheel segments
+    const cyber = isCyber();
     ctx.save(); ctx.translate(cx, cy);
     for (let i = 0; i < n; i++) {
       const a0 = wObj.angle + i * segA;
-      ctx.fillStyle = i % 2 === 0 ? PAL.SUN : PAL.PAPER;
-      ctx.strokeStyle = PAL.INK; ctx.lineWidth = 2.5 * sc;
+      ctx.fillStyle = cyber
+        ? (i % 2 === 0 ? "#142147" : "#241b4e")
+        : (i % 2 === 0 ? PAL.SUN : PAL.PAPER);
+      ctx.strokeStyle = cyber ? "#00f5ff" : PAL.INK;
+      ctx.lineWidth = 2.5 * sc;
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, a0, a0 + segA); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.save(); ctx.rotate(a0 + segA / 2);
-      ctx.font = "900 " + (17 * sc) + "px sans-serif";
+      ctx.fillStyle = cyber ? "rgba(255, 255, 255, 0.16)" : "rgba(255, 255, 255, 0.42)";
+      ctx.beginPath(); ctx.arc(R * 0.72, 0, 14 * sc, 0, TAU); ctx.fill();
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = cyber ? "#eafcff" : PAL.INK;
+      ctx.font = "900 " + ((cyber ? 20 : 19) * sc) + "px sans-serif";
       ctx.fillText(C.WHEEL_PRIZES[i].icon, R * 0.72, 0);
       ctx.restore();
     }
-    // Outer Brass Ring
-    ctx.strokeStyle = PAL.INK; ctx.lineWidth = 5 * sc;
+    // Outer Ring
+    ctx.strokeStyle = cyber ? "#00f5ff" : PAL.INK; ctx.lineWidth = 5 * sc;
     ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
 
     // Central Retro Green Bowtie CRT TV mascot hub
@@ -1253,14 +1262,14 @@
       const { x, w } = panelBounds(W, H, sc);
       const ry = cy + R + 22 * sc;
       inkPanel(ctx, x, ry, w, 64 * sc, PAL.PAPER, 12 * sc, 3 * sc, 3 * sc);
-      ctx.font = "900 " + (14 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
-      ctx.fillText("抽出強化：" + wObj.rewards.map((r) => r.icon + " " + r.label).join("  ＋  "), W / 2, ry + 32 * sc);
+      ctx.font = "900 " + (15 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
+      ctx.fillText("抽出強化：" + wObj.rewards.map((r) => r.icon + " " + r.label).join("  ＋  "), W / 2, ry + 32 * sc, w - 24 * sc);
     }
 
     const btn = { x: W / 2 - 110 * sc, y: H - 104 * sc, w: 220 * sc, h: 48 * sc };
     ui.wheelBtn = btn;
     inkPanel(ctx, btn.x, btn.y, btn.w, btn.h, wObj.done ? PAL.SUN : PAL.CARD, 14 * sc, 3 * sc, 4 * sc);
-    ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = wObj.done ? PAL.INK : tInk();
     ctx.fillText(wObj.done ? "領取雙重強化 ▸" : "跳過旋轉動畫", btn.x + btn.w / 2, btn.y + btn.h / 2);
   }
 

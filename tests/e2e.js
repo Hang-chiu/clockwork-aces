@@ -239,7 +239,8 @@ async function runTests() {
   assert.strictEqual(G.state, "playing");
   for (const tKey of Object.keys(TECHS)) assert.ok(pl.evos[tKey], "EVO must unlock for " + tKey);
 
-  // Exercise Lucky Wheel spin & collect
+  // Exercise Lucky Wheel spin & collect (both cyber & retro contrast paths)
+  Meta.theme = "cyber";
   COMBAT.openLuckyWheel();
   assert.strictEqual(G.state, "wheel");
   renderFrame();
@@ -248,6 +249,31 @@ async function runTests() {
   renderFrame();
   onDown(UI.ui.wheelBtn.x + 5, UI.ui.wheelBtn.y + 5); // collect
   assert.strictEqual(G.state, "playing");
+
+  // Verify Wingman ("wing") never appears back-to-back across drafts or rerolls
+  COMBAT.startRun("challenge", 1, true);
+  const plW = COMBAT.player;
+  plW.spread = 3; plW.rapid = 5; plW.power = 5; plW.lives = plW.maxLives;
+  for (const tk of Object.keys(TECHS)) plW.tech[tk] = 3;
+  for (const pk of Object.keys(PLUGINS)) plW.plugins[pk] = 3;
+  // Pool now contains only "wing" + fallback bonus pts cards
+  COMBAT.openDraft("xp");
+  assert.ok(G.draft.some((c) => c.id === "wing"), "First draft offers wing when eligible");
+  COMBAT.rerollDraft();
+  assert.ok(!G.draft.some((c) => c.id === "wing"), "Reroll immediately after seeing wing must NOT offer wing again");
+  COMBAT.pickDraft(0);
+  COMBAT.openDraft("xp");
+  assert.ok(G.draft.some((c) => c.id === "wing"), "After cooldown gap of 2 drafts, wing may appear again");
+  const wIdx = G.draft.findIndex((c) => c.id === "wing");
+  COMBAT.pickDraft(wIdx); // pick wing -> sets +3 draft cooldown
+  for (let gap = 0; gap < 2; gap++) {
+    COMBAT.openDraft("xp");
+    assert.ok(!G.draft.some((c) => c.id === "wing"), "Wing must stay on cooldown for draft gap " + (gap + 1));
+    COMBAT.pickDraft(0);
+  }
+  COMBAT.openDraft("xp");
+  assert.ok(G.draft.some((c) => c.id === "wing"), "Second wing becomes available after 3-draft cooldown");
+  COMBAT.pickDraft(0);
 
   // 7) Multi-phase Boss 3-Tier HP Break & Defeat -> CLEAR!! -> Results (and active wave score stability)
   console.log("7) Verifying active wave score invariants & 3-Tier Boss Phase Break, Defeat & Results...");

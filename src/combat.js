@@ -151,6 +151,8 @@
       rapid: 0,
       power: 0,
       wings: 0,
+      draftSeq: 0,
+      nextWingDraft: 0,
       xp: 0, xpGoal: 110, runLv: 1,
       dmgBase: (1.5 + (lv - 1) * 0.35) * pf.dmgMul,
       tech: { tesla: 0, orbit: 0, fireworks: 0, bouncer: 0, airstrike: 0 },
@@ -438,10 +440,14 @@
     } else if (card.apply) {
       card.apply(player);
     }
+    if (card.id === "wing") {
+      player.nextWingDraft = Math.max(player.nextWingDraft || 0, (player.draftSeq || 0) + 3);
+    }
     checkEvos();
   }
 
   function buildDraftPool() {
+    player.draftSeq = (player.draftSeq || 0) + 1;
     const pool = [];
     for (const t of Object.values(TECHS)) {
       if ((player.tech[t.id] || 0) < 3) pool.push({ id: t.id, kind: "weapon", icon: t.icon, name: t.name, pairId: t.pairPlugin });
@@ -450,11 +456,15 @@
       if ((player.plugins[pl.id] || 0) < 3) pool.push({ id: pl.id, kind: "plugin", icon: pl.icon, name: pl.name, pairId: pl.pairWeapon });
     }
     for (const b of BASE_UPGRADES) {
+      if (b.id === "wing" && player.draftSeq < (player.nextWingDraft || 0)) continue;
       if (b.cap(player)) pool.push(b);
     }
     const pick = [];
     while (pick.length < 3 && pool.length) {
       pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    if (pick.some((c) => c.id === "wing")) {
+      player.nextWingDraft = Math.max(player.nextWingDraft || 0, player.draftSeq + 2);
     }
     while (pick.length < 3) pick.push({ id: "bonus", kind: "pts", icon: "✨", name: "雲海補給金", pts: 300, score: 300, desc: "立即獲得 +300 積分＋分數" });
     return pick;
