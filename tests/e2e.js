@@ -161,8 +161,16 @@ async function runTests() {
   onDown(UI.ui.storyPlay.x + 5, UI.ui.storyPlay.y + 5);
   assert.strictEqual(G.state, "cutscene");
   renderFrame();
+  // Verify all 10 chapters carry complete 4-act script metadata (act, 5+ panels, epilogue, 3 boss barks)
+  assert.strictEqual(CHAPTERS.length, 10, "Must have exactly 10 story chapters");
+  for (const ch of CHAPTERS) {
+    assert.ok(ch.act && ch.act.length > 0, ch.code + " must define act label");
+    assert.ok(Array.isArray(ch.lines) && ch.lines.length >= 5, ch.code + " must have at least 5 comic panels");
+    assert.ok(ch.epilogue && ch.epilogue.length > 10, ch.code + " must define post-clear epilogue");
+    assert.ok(Array.isArray(ch.bossBarks) && ch.bossBarks.length === 3, ch.code + " must define 3 phase boss barks");
+  }
   // Advance comic panels until mission launches
-  for (let i = 0; i < 4 && G.state === "cutscene"; i++) {
+  for (let i = 0; i < 10 && G.state === "cutscene"; i++) {
     onDown(UI.ui.cutNext.x + 5, UI.ui.cutNext.y + 5);
     renderFrame();
   }

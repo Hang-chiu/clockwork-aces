@@ -230,6 +230,8 @@
 
   function spawnBoss(kind, isMini = false) {
     const def = BOSSES[kind % BOSSES.length];
+    const ch = (G.mode === "story" && !isMini) ? CHAPTERS[G.chapterId - 1] : null;
+    const barks = (ch && ch.bossBarks && ch.bossBarks.length === 3) ? ch.bossBarks : null;
     const hpBase = isMini ? (110 + G.wave * 24) : (240 + G.wave * 42 + G.bossNum * 80);
     ebullets = [];
     enemies = enemies.filter((e) => e.type === "boss");
@@ -241,7 +243,8 @@
       chargeT: 0, chargeMax: 0, shotCd: 1.1, dir: 1, bank: 0,
       atkSeq: 0, pattern: "", patternLog: [], telegraph: null, moveKind: def.kind,
       homeX: W / 2, homeY: 122 * sc, lungeT: 0, orbitA: 0, burnT: 0,
-      barkText: isMini ? "休想通過這關！" : def.taunt, barkT: 2.8, dead: false,
+      barks,
+      barkText: isMini ? "休想通過這關！" : ((barks && barks[0]) || def.taunt), barkT: 3.2, dead: false,
     });
     G.alertBannerT = 1.1;
     G.alertLabel = isMini ? "MINI BOSS INCOMING!" : "WARNING · STAGE BOSS!";
@@ -839,12 +842,12 @@
     if (e.type === "boss" && !e.isMini) {
       const frac = e.hp / e.maxhp;
       if (e.rage === 0 && frac <= 0.666 && e.hp > 0) {
-        e.rage = 1; e.phaseArmorT = 0.8; e.barkText = "第二階段解放！"; e.barkT = 2.6;
+        e.rage = 1; e.phaseArmorT = 0.8; e.barkText = (e.barks && e.barks[1]) || "第二階段解放！"; e.barkT = 3.0;
         emit("phase", { e, x: e.x, y: e.y, r: e.r });
         AudioSys.barBreak();
         texts.push({ x: e.x, y: e.y - 32 * sc, text: "PHASE BREAK!", comic: true, life: 1.0, max: 1.0, color: "#ff7854", vy: -24 });
       } else if (e.rage === 1 && frac <= 0.333 && e.hp > 0) {
-        e.rage = 2; e.phaseArmorT = 0.9; e.barkText = "最終狂暴模式！！"; e.barkT = 2.8;
+        e.rage = 2; e.phaseArmorT = 0.9; e.barkText = (e.barks && e.barks[2]) || "最終狂暴模式！！"; e.barkT = 3.2;
         emit("phase", { e, x: e.x, y: e.y, r: e.r });
         AudioSys.barBreak();
         texts.push({ x: e.x, y: e.y - 32 * sc, text: "FINAL RAGE!", comic: true, life: 1.0, max: 1.0, color: "#ff3d6e", vy: -24 });

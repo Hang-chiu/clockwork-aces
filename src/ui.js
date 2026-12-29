@@ -472,10 +472,16 @@
     const cardY = mapY + mapH + 8 * sc;
     inkPanel(ctx, x, cardY, w, 120 * sc, PAL.PAPER, 14 * sc, 3 * sc, 4 * sc);
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.font = "900 " + (15 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
+    ctx.font = "900 " + (14.5 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
     ctx.fillText(cur.code + " · " + cur.title, x + 14 * sc, cardY + 22 * sc);
-    ctx.font = "800 " + (11.5 * sc) + "px sans-serif"; ctx.fillStyle = tMuted();
-    ctx.fillText("主題：" + cur.theme + " · " + cur.waves + " 波", x + 14 * sc, cardY + 44 * sc);
+    if (cur.act) {
+      ctx.textAlign = "right";
+      ctx.font = "900 " + (10 * sc) + "px sans-serif"; ctx.fillStyle = isCyber() ? "#00f5ff" : PAL.RED;
+      ctx.fillText(cur.act, x + w - 14 * sc, cardY + 22 * sc);
+      ctx.textAlign = "left";
+    }
+    ctx.font = "800 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = tMuted();
+    ctx.fillText("主線：" + cur.theme, x + 14 * sc, cardY + 44 * sc, w - 28 * sc);
     ctx.fillStyle = tAccent();
     ctx.fillText("關底魔王：" + boss.name + " · 粉彈目標 " + cur.pinkGoal, x + 14 * sc, cardY + 64 * sc);
     ctx.fillStyle = tInk();
@@ -491,75 +497,193 @@
     drawBottomNav(ctx, W, H, sc, "story");
   }
 
-  // ---- AMERICAN CARTOON 3-PANEL COMIC CUTSCENE ----
+  // ---- AMERICAN CARTOON 3-PANEL COMIC CUTSCENE (Dramatic Cinema Edition) ----
   function drawCutscene(ctx, W, H, sc) {
     const G = C.G;
     const cs = G.cutscene;
     if (!cs) return;
     const ch = cs.ch;
+    const line = ch.lines[cs.idx] || ch.lines[0];
+    const mood = line.mood || "calm";
+    const role = line.role || (cs.idx % 2 === 0 ? "pilot" : "boss");
+    const now = performance.now() / 1000;
+
     drawSkyBackdrop(ctx, W, H, G.time, 0, ch.bg);
-    ctx.fillStyle = "rgba(18, 12, 8, 0.56)";
+    ctx.fillStyle = mood === "shock" || mood === "alert" ? "rgba(26, 8, 14, 0.64)" : "rgba(12, 12, 20, 0.58)";
     ctx.fillRect(0, 0, W, H);
 
+    // Mood Cinematography: speed lines / climax radiant beams / alert pulse
+    if (mood === "climax") {
+      ctx.save();
+      ctx.translate(W / 2, H * 0.32);
+      ctx.rotate(now * 0.42);
+      for (let i = 0; i < 16; i++) {
+        if (i % 2 === 0) {
+          ctx.fillStyle = isCyber() ? "rgba(0, 245, 255, 0.14)" : "rgba(255, 211, 77, 0.18)";
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, Math.max(W, H), (i / 16) * TAU, ((i + 1) / 16) * TAU); ctx.closePath(); ctx.fill();
+        }
+      }
+      ctx.restore();
+    } else if (mood === "alert" || mood === "shock") {
+      ctx.save();
+      ctx.strokeStyle = mood === "alert" ? "rgba(255, 70, 90, 0.28)" : "rgba(255, 230, 120, 0.26)";
+      ctx.lineWidth = 2.2 * sc;
+      for (let i = 0; i < 14; i++) {
+        const yy = ((i * 68 + now * 160) % (H + 120)) - 60;
+        ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy - 38 * sc); ctx.stroke();
+      }
+      const pulse = 0.16 + 0.12 * Math.sin(now * 8);
+      ctx.strokeStyle = "rgba(255, 45, 75, " + pulse + ")";
+      ctx.lineWidth = 18 * sc;
+      ctx.strokeRect(0, 0, W, H);
+      ctx.restore();
+    }
+
     const { x, w } = panelBounds(W, H, sc);
-    inkPanel(ctx, x, 24 * sc, w, 54 * sc, PAL.SUN, 14 * sc, 3.5 * sc, 4 * sc);
+    // Chapter Title Banner with Act eyebrow
+    inkPanel(ctx, x, 20 * sc, w, 62 * sc, PAL.SUN, 14 * sc, 3.5 * sc, 4 * sc);
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.font = "900 " + (18 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
-    ctx.fillText(ch.code + " · " + ch.title, x + w / 2, 51 * sc);
+    if (ch.act) {
+      ctx.font = "900 " + (10.5 * sc) + "px sans-serif";
+      ctx.fillStyle = isCyber() ? "#00f5ff" : PAL.RED;
+      ctx.fillText(ch.act, x + w / 2, 36 * sc);
+    }
+    ctx.font = "900 " + (17.5 * sc) + "px sans-serif"; ctx.fillStyle = tDark();
+    ctx.fillText(ch.code + " · " + ch.title, x + w / 2, ch.act ? 58 * sc : 51 * sc);
 
-    // 3 Dynamic Slanted Cartoon Comic Panels
+    // 2 Top Action Panels with Active-Speaker Spotlight
     const boss = BOSSES[ch.bossKind % BOSSES.length];
-    const pf = Meta.pilotDef();
-    const pTop = 94 * sc;
-    const pH = Math.min(165 * sc, (H - 210 * sc) / 2.2);
+    const heroActive = role === "pilot" || role === "ally";
+    const foeActive = role === "boss" || role === "hq" || role === "mentor";
+    const pf = line.pilotId ? Meta.pilotDef(line.pilotId) : Meta.pilotDef();
+    const pTop = 96 * sc;
+    const pH = Math.min(168 * sc, (H - 220 * sc) / 2.2);
 
-    // Panel 1: Pilot Hero Shot
-    inkPanel(ctx, x, pTop, w * 0.48, pH, "#fff1c8", 12 * sc, 3.5 * sc, 4 * sc);
-    ctx.save(); ctx.translate(x + w * 0.24, pTop + pH * 0.52);
-    drawAircraft3D(ctx, "pilots", pf.index, 94 * sc, 94 * sc, { facingUp: true, bank: -0.1, scale: sc, time: performance.now() / 1000, skinTint: Meta.skinDef().tint });
+    // Panel 1: Hero / Ally Pilot Shot
+    ctx.save();
+    ctx.globalAlpha = heroActive ? 1 : 0.52;
+    inkPanel(ctx, x, pTop, w * 0.48, pH, heroActive ? "#fff3cf" : "#b8b0a0", 12 * sc, heroActive ? 4 * sc : 2.5 * sc, 4 * sc);
+    ctx.translate(x + w * 0.24, pTop + pH * 0.52);
+    const hScale = heroActive ? sc * 1.08 : sc * 0.9;
+    drawAircraft3D(ctx, "pilots", pf.index, 92 * sc, 92 * sc, {
+      facingUp: true, bank: -0.1 + Math.sin(now * 2.2) * 0.05, scale: hScale, time: now,
+      skinTint: (!line.pilotId || line.pilotId === Meta.selectedPilot) ? Meta.skinDef().tint : null,
+    });
     ctx.restore();
-    // Panel 2: Boss Villain Shot
-    inkPanel(ctx, x + w * 0.52, pTop + 10 * sc, w * 0.48, pH - 10 * sc, "#ffd0ca", 12 * sc, 3.5 * sc, 4 * sc);
-    ctx.save(); ctx.translate(x + w * 0.76, pTop + pH * 0.54);
-    drawAircraft3D(ctx, "bosses", boss.kind, 102 * sc, 102 * sc, { facingUp: false, bank: 0.08, scale: sc, time: performance.now() / 1000 });
-    ctx.restore();
+    if (heroActive) {
+      ctx.save();
+      ctx.strokeStyle = isCyber() ? "#00f5ff" : "#5ce1ff";
+      ctx.lineWidth = 3 * sc;
+      roundRectPath(ctx, x, pTop, w * 0.48, pH, 12 * sc);
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    // Panel 3: Wide Dialogue Bubble Frame
-    const dY = pTop + pH + 18 * sc;
+    // Panel 2: Boss / Encrypted HQ / Zero-00 Signal Shot
+    const rX = x + w * 0.52, rY = pTop + 8 * sc, rW = w * 0.48, rH = pH - 8 * sc;
+    const isRadio = role === "hq" || role === "mentor";
+    ctx.save();
+    ctx.globalAlpha = foeActive ? 1 : 0.52;
+    const rBg = role === "mentor" ? "#1d2638" : role === "hq" ? "#2e101c" : (foeActive ? "#ffd0ca" : "#b8a0a0");
+    inkPanel(ctx, rX, rY, rW, rH, rBg, 12 * sc, foeActive ? 4 * sc : 2.5 * sc, 4 * sc);
+    if (isRadio) {
+      // Encrypted Radio Waveform Display
+      const wCol = role === "mentor" ? "#ffd34d" : "#ff4f7a";
+      const sLabel = role === "mentor" ? "ZERO-00 SIGNAL" : "ENCRYPTED HQ";
+      ctx.strokeStyle = wCol; ctx.lineWidth = 2.6 * sc;
+      ctx.beginPath();
+      const bars = 26;
+      for (let i = 0; i <= bars; i++) {
+        const px = rX + 12 * sc + (i / bars) * (rW - 24 * sc);
+        const amp = (14 + 26 * Math.abs(Math.sin(now * 9 + i * 0.85))) * sc * (i > 2 && i < bars - 2 ? 1 : 0.25);
+        const py = rY + rH * 0.5 + Math.sin(now * 18 + i * 1.4) * amp * 0.5;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = role === "mentor" ? "rgba(0,245,255,0.45)" : "rgba(255,79,122,0.35)";
+      ctx.lineWidth = 1.4 * sc;
+      ctx.beginPath();
+      ctx.arc(rX + rW / 2, rY + rH * 0.5, Math.min(rW, rH) * 0.28, 0, TAU);
+      ctx.stroke();
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "900 " + (10 * sc) + "px monospace"; ctx.fillStyle = wCol;
+      ctx.fillText(sLabel, rX + rW / 2, rY + 20 * sc);
+      ctx.fillStyle = role === "mentor" ? "#00f5ff" : "#ff9fb5";
+      ctx.font = "800 " + (9 * sc) + "px monospace";
+      ctx.fillText(role === "mentor" ? "REC 00:07.00" : "LOCK-OVERRIDE", rX + rW / 2, rY + rH - 16 * sc);
+    } else {
+      ctx.translate(rX + rW / 2, rY + rH * 0.54);
+      const bScale = foeActive ? sc * 1.08 : sc * 0.9;
+      drawAircraft3D(ctx, "bosses", boss.kind, 100 * sc, 100 * sc, { facingUp: false, bank: 0.08 + Math.sin(now * 2) * 0.04, scale: bScale, time: now });
+    }
+    ctx.restore();
+    if (foeActive) {
+      ctx.save();
+      ctx.strokeStyle = role === "mentor" ? "#ffd34d" : "#ff2a55";
+      ctx.lineWidth = 3 * sc;
+      roundRectPath(ctx, rX, rY, rW, rH, 12 * sc);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Comic Onomatopoeia Stamp between top panels
+    if (line.sfx) {
+      ctx.save();
+      ctx.translate(x + w / 2, pTop + pH * 0.5);
+      ctx.rotate(-0.12);
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "italic 900 " + (20 * sc) + "px sans-serif";
+      const sfxCol = role === "mentor" ? "#ffe066" : role === "hq" || role === "boss" ? "#ff4f7a" : "#00f5ff";
+      inkLabel(ctx, line.sfx, 0, 0, sfxCol, "#140b0e", 4.5 * sc);
+      ctx.restore();
+    }
+
+    // Panel 3: Wide Dialogue Bubble Frame with Role Badge & Typewriter Reveal
+    const dY = pTop + pH + 16 * sc;
     const dH = H - dY - 96 * sc;
     inkPanel(ctx, x, dY, w, dH, PAL.PAPER, 16 * sc, 4 * sc, 5 * sc);
-    const line = ch.lines[cs.idx] || ch.lines[0];
-    inkPanel(ctx, x + 16 * sc, dY + 14 * sc, Math.min(180 * sc, w - 32 * sc), 34 * sc, cs.idx % 2 === 0 ? "#7fe4ff" : "#ff9b8f", 10 * sc, 2.5 * sc, 2 * sc);
+    const badgeCol = {
+      pilot: "#5ce1ff",
+      ally: "#6be6c4",
+      boss: "#ff6b6b",
+      hq: "#ff4f7a",
+      mentor: "#ffd34d",
+    }[role] || "#7fe4ff";
+    const badgeW = Math.min(220 * sc, w - 32 * sc);
+    inkPanel(ctx, x + 16 * sc, dY + 14 * sc, badgeW, 34 * sc, badgeCol, 10 * sc, 2.5 * sc, 2 * sc);
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.font = "900 " + (14 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
-    ctx.fillText("💬 " + line.sp, x + 26 * sc, dY + 31 * sc);
+    ctx.font = "900 " + (13.5 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.fillText((role === "mentor" ? "📡 " : role === "hq" ? "⚠ " : "💬 ") + line.sp, x + 26 * sc, dY + 31 * sc, badgeW - 18 * sc);
 
-    // Word-wrap Chinese dialogue line cleanly
-    ctx.font = "800 " + (17 * sc) + "px sans-serif";
+    // Typewriter Chinese word-wrap (safe fallback to full text when t === 0)
+    const chars = Array.from(line.txt);
+    const revealN = cs.t > 0.01 ? Math.min(chars.length, Math.max(4, Math.floor(cs.t * 55))) : chars.length;
+    const shown = chars.slice(0, revealN);
+    ctx.font = "800 " + (16 * sc) + "px sans-serif";
     ctx.fillStyle = tInk();
     const maxW = w - 36 * sc;
-    const chars = Array.from(line.txt);
     let row = "", rows = [];
-    for (const c of chars) {
+    for (const c of shown) {
       if (ctx.measureText(row + c).width > maxW) { rows.push(row); row = c; }
       else row += c;
     }
     if (row) rows.push(row);
-    rows.forEach((r, idx) => ctx.fillText(r, x + 18 * sc, dY + 76 * sc + idx * 26 * sc));
+    rows.forEach((r, idx) => ctx.fillText(r, x + 18 * sc, dY + 74 * sc + idx * 25 * sc));
 
-    ctx.font = "800 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = PAL.MUTED;
+    ctx.font = "800 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = tMuted();
     ctx.textAlign = "right";
-    ctx.fillText("第 " + (cs.idx + 1) + " / " + ch.lines.length + " 格漫畫", x + w - 16 * sc, dY + dH - 18 * sc);
+    ctx.fillText("第 " + (cs.idx + 1) + " / " + ch.lines.length + " 格分鏡", x + w - 16 * sc, dY + dH - 18 * sc);
 
     // Skip & Next buttons
     const sk = { x, y: H - 78 * sc, w: 112 * sc, h: 48 * sc };
     const nx = { x: x + w - 178 * sc, y: H - 78 * sc, w: 178 * sc, h: 48 * sc };
     ui.cutSkip = sk; ui.cutNext = nx;
     inkPanel(ctx, sk.x, sk.y, sk.w, sk.h, PAL.CARD, 12 * sc, 3 * sc, 3 * sc);
-    ctx.textAlign = "center"; ctx.font = "900 " + (14 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.textAlign = "center"; ctx.font = "900 " + (14 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
     ctx.fillText("跳過劇情", sk.x + sk.w / 2, sk.y + sk.h / 2);
 
     inkPanel(ctx, nx.x, nx.y, nx.w, nx.h, PAL.SUN, 12 * sc, 3 * sc, 4 * sc);
+    ctx.fillStyle = PAL.INK;
     ctx.font = "900 " + (16 * sc) + "px sans-serif";
     ctx.fillText(cs.idx < ch.lines.length - 1 ? "下一格分鏡 ▸" : "起飛出擊！🚀", nx.x + nx.w / 2, nx.y + nx.h / 2);
   }
@@ -1230,11 +1354,39 @@
         ctx.restore();
       }
       ctx.textAlign = "left";
-      ctx.font = "800 " + (13 * sc) + "px sans-serif";
+      ctx.font = "800 " + (12.5 * sc) + "px sans-serif";
       res.criteria.forEach((cr, idx) => {
         ctx.fillStyle = cr.ok ? "#8ef7b4" : "#b8bab5";
-        ctx.fillText((cr.ok ? "☑ " : "☐ ") + cr.text, x + 18 * sc, cy + 122 * sc + idx * 25 * sc);
+        ctx.fillText((cr.ok ? "☑ " : "☐ ") + cr.text, x + 18 * sc, cy + 120 * sc + idx * 21 * sc);
       });
+      // Post-mission decrypted story epilogue panel
+      const epCh = G.mode === "story" && res.cleared ? CHAPTERS[G.chapterId - 1] : null;
+      if (epCh && epCh.epilogue) {
+        const epY = cy + 184 * sc;
+        const epH = Math.max(66 * sc, ch - (epY - cy) - 14 * sc);
+        if (epH >= 52 * sc) {
+          ctx.save();
+          ctx.fillStyle = "rgba(8, 16, 28, 0.72)";
+          ctx.strokeStyle = isCyber() ? "#00f5ff" : PAL.SUN;
+          ctx.lineWidth = 2 * sc;
+          roundRectPath(ctx, x + 14 * sc, epY, w - 28 * sc, epH, 10 * sc);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = isCyber() ? "#eafcff" : "#fff1c8";
+          ctx.font = "800 " + (11.5 * sc) + "px sans-serif";
+          ctx.textAlign = "left"; ctx.textBaseline = "middle";
+          const epMaxW = w - 50 * sc;
+          let erow = "", erows = [];
+          for (const c of Array.from(epCh.epilogue)) {
+            if (ctx.measureText(erow + c).width > epMaxW) { erows.push(erow); erow = c; }
+            else erow += c;
+          }
+          if (erow) erows.push(erow);
+          const lh = 17.5 * sc;
+          const startY = epY + epH / 2 - ((erows.length - 1) * lh) / 2;
+          erows.slice(0, 4).forEach((r, i) => ctx.fillText(r, x + 25 * sc, startY + i * lh));
+          ctx.restore();
+        }
+      }
     } else {
       ctx.font = "800 " + (13.5 * sc) + "px sans-serif"; ctx.fillStyle = "#c9dbd1";
       ctx.fillText("最高歷史紀錄：" + Meta.highScore, x + 18 * sc, cy + 98 * sc);
@@ -1343,7 +1495,7 @@
       if (hitRect(ui.cutNext, px, py) || true) {
         const cs = G.cutscene;
         AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap");
-        if (cs.idx < cs.ch.lines.length - 1) { cs.idx++; AudioSys.comicPanel(); }
+        if (cs.idx < cs.ch.lines.length - 1) { cs.idx++; cs.t = 0; AudioSys.comicPanel(); }
         else C.startRun("story", G.chapterId, true);
         return true;
       }
