@@ -341,7 +341,15 @@ async function runTests() {
   onDown(UI.ui.navShop.x + 5, UI.ui.navShop.y + 5);
   assert.strictEqual(G.state, "shop");
   renderFrame();
-  // Switch to Premium NT$ Skins tab and open confirmation modal
+  // Tab 0 (Points Skins 2x2 grid) pagination check
+  assert.ok(UI.ui.shopNext, "Points Skins grid exposes pagination button");
+  onDown(UI.ui.shopNext.x + 5, UI.ui.shopNext.y + 5);
+  assert.strictEqual(UI.ui.shopPage, 1);
+  renderFrame();
+  onDown(UI.ui.shopPrev.x + 5, UI.ui.shopPrev.y + 5);
+  assert.strictEqual(UI.ui.shopPage, 0);
+  renderFrame();
+  // Switch to Premium NT$ Skins tab and open confirmation modal (with live animated preview)
   onDown(UI.ui.shopTabs[1].x + 5, UI.ui.shopTabs[1].y + 5);
   renderFrame();
   onDown(UI.ui.shopItems[0].x + 5, UI.ui.shopItems[0].y + 5);
@@ -350,6 +358,16 @@ async function runTests() {
   onDown(UI.ui.modalConfirm.x + 5, UI.ui.modalConfirm.y + 5);
   assert.strictEqual(UI.ui.payModal, null);
   assert.ok(Meta.skins.has(SKINS.find((s) => s.tier === "premium").id), "Simulated purchase unlocks skin");
+  // Tab 2 (Animated Hero Bundle Banner + 2 Side-by-Side Bundle Cards) across both themes & pages
+  onDown(UI.ui.shopTabs[2].x + 5, UI.ui.shopTabs[2].y + 5);
+  for (const th of ["cyber", "retro", "cyber"]) {
+    Meta.theme = th;
+    UI.ui.shopPage = 0; renderFrame();
+    assert.strictEqual(UI.ui.shopItems.length, 3, "Bundle showcase shows hero banner + 2 cards");
+    onDown(UI.ui.shopNext.x + 5, UI.ui.shopNext.y + 5);
+    assert.strictEqual(UI.ui.shopPage, 1);
+    renderFrame();
+  }
 
   // Achievements filter + pagination
   onDown(UI.ui.navAch.x + 5, UI.ui.navAch.y + 5);

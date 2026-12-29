@@ -20,7 +20,7 @@
     chapNodes: [], storyPlay: null,
     cutSkip: null, cutNext: null,
     pilotCards: [], pilotAction: null, skinPills: [],
-    shopTab: 0, shopTabs: [], shopItems: [],
+    shopTab: 0, shopPage: 0, shopTabs: [], shopItems: [], shopPrev: null, shopNext: null,
     payModal: null, modalConfirm: null, modalCancel: null,
     achCat: "全部", achPage: 0, achCats: [], achPrev: null, achNext: null,
     draftCards: [], draftReroll: null,
@@ -792,9 +792,230 @@
     drawBottomNav(ctx, W, H, sc, "hangar");
   }
 
-  // ---- SHOP (POINTS SKINS / PREMIUM NT$ SKINS / BUNDLES + CONFIRM MODAL) ----
+  // ---- ANIMATED SHOP SHOWCASE HELPERS ----
+  function drawHoloSheen(ctx, x, y, w, h, r, t, phase = 0) {
+    const cycle = ((t + phase) % 2.8) / 2.8;
+    if (cycle > 0.55) return;
+    const p = cycle / 0.55;
+    const sx = x - w * 0.45 + p * (w * 1.9);
+    ctx.save();
+    roundRectPath(ctx, x + 2, y + 2, w - 4, h - 4, Math.max(4, r - 2));
+    ctx.clip();
+    const grad = ctx.createLinearGradient(sx - 28, y, sx + 28, y + h * 0.35);
+    grad.addColorStop(0, "rgba(255,255,255,0)");
+    grad.addColorStop(0.5, "rgba(255,255,255,0.22)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(sx - 34, y);
+    ctx.lineTo(sx + 18, y);
+    ctx.lineTo(sx - 18, y + h);
+    ctx.lineTo(sx - 70, y + h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMiniCoin(ctx, x, y, r, t) {
+    const spin = Math.max(0.28, Math.abs(Math.cos(t * 5.2)));
+    ctx.save(); ctx.translate(x, y); ctx.scale(spin, 1);
+    ctx.fillStyle = "#ffe066"; ctx.strokeStyle = "#1a1008"; ctx.lineWidth = Math.max(1.2, r * 0.22);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#d97706";
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.66, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#fff8d6";
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.42); ctx.lineTo(r * 0.28, 0); ctx.lineTo(0, r * 0.42); ctx.lineTo(-r * 0.28, 0); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMiniStar(ctx, x, y, r, t) {
+    const pulse = 0.88 + 0.2 * Math.sin(t * 7);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(t * 1.4); ctx.scale(pulse, pulse);
+    ctx.fillStyle = "#7ef9ff"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(1, r * 0.14);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      const rad = i % 2 === 0 ? r : r * 0.42;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad); else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawAnimatedChest(ctx, cx, cy, s, t, cyber, accent) {
+    const breath = 1 + 0.045 * Math.sin(t * 4.2);
+    const bob = Math.sin(t * 3.1) * s * 0.06;
+    ctx.save();
+    ctx.translate(cx, cy + bob);
+
+    // Rising light rays from chest seam
+    const beamGrad = ctx.createRadialGradient(0, -s * 0.15, s * 0.05, 0, -s * 0.35, s * 1.15);
+    beamGrad.addColorStop(0, cyber ? "rgba(0, 245, 255, 0.55)" : "rgba(255, 224, 102, 0.55)");
+    beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath(); ctx.arc(0, -s * 0.25, s * 1.15, 0, TAU); ctx.fill();
+
+    // Floating sparks escaping above the lid
+    for (let i = 0; i < 5; i++) {
+      const p = (t * 0.65 + i * 0.21) % 1;
+      const px = Math.sin(i * 2.4 + t * 2) * s * 0.55;
+      const py = -s * 0.15 - p * s * 0.92;
+      ctx.globalAlpha = (1 - p) * 0.95;
+      ctx.fillStyle = i % 2 === 0 ? "#ffe066" : (cyber ? "#00f5ff" : "#ff89c4");
+      ctx.beginPath(); ctx.arc(px, py, s * (0.06 + (1 - p) * 0.05), 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.scale(2 - breath, breath);
+    // Chest base body
+    const bw = s * 1.24, bh = s * 0.72;
+    const baseGrad = ctx.createLinearGradient(-bw / 2, 0, bw / 2, bh);
+    if (cyber) {
+      baseGrad.addColorStop(0, "#1e293b");
+      baseGrad.addColorStop(0.5, "#0f172a");
+      baseGrad.addColorStop(1, "#1e1b4b");
+    } else {
+      baseGrad.addColorStop(0, "#92400e");
+      baseGrad.addColorStop(0.5, "#78350f");
+      baseGrad.addColorStop(1, "#451a03");
+    }
+    ctx.fillStyle = baseGrad;
+    ctx.strokeStyle = cyber ? "#00f5ff" : "#1b110c";
+    ctx.lineWidth = Math.max(2, s * 0.065);
+    roundRectPath(ctx, -bw / 2, -s * 0.08, bw, bh, s * 0.12);
+    ctx.fill(); ctx.stroke();
+
+    // Glowing lid seam gap
+    ctx.fillStyle = accent;
+    ctx.fillRect(-bw * 0.46, -s * 0.14, bw * 0.92, s * 0.1);
+
+    // Arched lid lifted slightly when breathing
+    const lidLift = Math.max(0, Math.sin(t * 4.2)) * s * 0.08;
+    ctx.save();
+    ctx.translate(0, -lidLift);
+    const lidGrad = ctx.createLinearGradient(0, -s * 0.6, 0, -s * 0.1);
+    lidGrad.addColorStop(0, cyber ? "#334155" : "#b45309");
+    lidGrad.addColorStop(1, cyber ? "#0f172a" : "#78350f");
+    ctx.fillStyle = lidGrad;
+    ctx.beginPath();
+    ctx.moveTo(-bw * 0.52, -s * 0.12);
+    ctx.lineTo(-bw * 0.44, -s * 0.52);
+    ctx.quadraticCurveTo(0, -s * 0.68, bw * 0.44, -s * 0.52);
+    ctx.lineTo(bw * 0.52, -s * 0.12);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    // Vertical metallic trim straps
+    ctx.fillStyle = accent;
+    ctx.fillRect(-bw * 0.34, -s * 0.08, bw * 0.1, bh);
+    ctx.fillRect(bw * 0.24, -s * 0.08, bw * 0.1, bh);
+
+    // Central glowing clasp lock
+    ctx.fillStyle = "#ffe066";
+    ctx.strokeStyle = "#180e08";
+    ctx.lineWidth = Math.max(1.5, s * 0.05);
+    roundRectPath(ctx, -s * 0.16, -s * 0.18, s * 0.32, s * 0.34, s * 0.07);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = cyber ? "#00f5ff" : "#ef4444";
+    ctx.beginPath(); ctx.arc(0, -s * 0.01, s * 0.08, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBundleShowcaseArt(ctx, b, cx, cy, boxW, boxH, t, sc, cyber) {
+    const sk = b.skinId ? SKINS.find((s) => s.id === b.skinId) : null;
+    const isPaid = b.kind === "paid";
+    const isStars = b.kind === "stars";
+    const accent = isPaid ? "#ff4da6" : isStars ? "#7ef9ff" : "#ffe066";
+    const rad = Math.min(boxW, boxH) * 0.48;
+
+    ctx.save();
+    roundRectPath(ctx, cx - boxW / 2, cy - boxH / 2, boxW, boxH, 10 * sc);
+    ctx.clip();
+
+    // Stage background gradient
+    const bg = ctx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, Math.max(boxW, boxH) * 0.72);
+    if (cyber) {
+      bg.addColorStop(0, isPaid ? "rgba(255, 42, 133, 0.36)" : isStars ? "rgba(0, 245, 255, 0.28)" : "rgba(255, 224, 102, 0.28)");
+      bg.addColorStop(1, "rgba(8, 14, 34, 0.94)");
+    } else {
+      bg.addColorStop(0, isPaid ? "rgba(255, 160, 200, 0.42)" : "rgba(255, 224, 128, 0.42)");
+      bg.addColorStop(1, "#33221a");
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH);
+
+    // Rotating spotlight rays
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t * (isPaid ? 0.55 : 0.3));
+    ctx.fillStyle = isPaid ? "rgba(255, 224, 102, 0.11)" : "rgba(0, 245, 255, 0.09)";
+    const beamN = isPaid ? 10 : 8;
+    for (let i = 0; i < beamN; i++) {
+      if (i % 2 === 0) {
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.arc(0, 0, Math.max(boxW, boxH), (i / beamN) * TAU, ((i + 1) / beamN) * TAU);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // Rising ambient energy motes
+    for (let i = 0; i < 6; i++) {
+      const mp = (t * 0.4 + i * 0.19) % 1;
+      const mx = cx + Math.sin(i * 1.9 + t * 1.6) * boxW * 0.36;
+      const my = cy + boxH * 0.48 - mp * boxH * 0.96;
+      ctx.globalAlpha = (1 - Math.abs(mp - 0.5) * 1.8) * 0.7;
+      ctx.fillStyle = i % 2 === 0 ? accent : "#ffffff";
+      ctx.beginPath(); ctx.arc(mx, my, 2.2 * sc, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    if (sk) {
+      // Orbiting coins & stars around the featured aircraft
+      const pf = Meta.pilotDef();
+      const hoverY = Math.sin(t * 2.8) * 4 * sc;
+      const bank = Math.sin(t * 1.9) * 0.14;
+      ctx.save();
+      ctx.translate(cx, cy + hoverY);
+      drawSkinAura(ctx, Math.min(boxW, boxH) * 0.34, sk.id, t);
+      const planeSz = Math.min(boxW, boxH) * 0.86;
+      drawAircraft3D(ctx, "pilots", pf.index, planeSz, planeSz, {
+        facingUp: true, bank, scale: sc * 0.95, time: t, skinTint: sk.tint,
+      });
+      ctx.restore();
+
+      const rx = boxW * 0.34, ry = boxH * 0.28;
+      if (b.pts > 0) {
+        drawMiniCoin(ctx, cx + Math.cos(t * 2.1) * rx, cy + Math.sin(t * 2.1) * ry, 7.5 * sc, t);
+        drawMiniCoin(ctx, cx + Math.cos(t * 2.1 + Math.PI) * rx, cy + Math.sin(t * 2.1 + Math.PI) * ry, 6.2 * sc, t + 1.2);
+      }
+      if (b.stars > 0) {
+        drawMiniStar(ctx, cx + Math.cos(t * 2.1 + 1.55) * rx, cy + Math.sin(t * 2.1 + 1.55) * ry, 7.2 * sc, t);
+      }
+    } else {
+      // Animated sci-fi / clockwork supply chest with orbiting loot
+      drawAnimatedChest(ctx, cx, cy + 4 * sc, Math.min(boxW, boxH) * 0.42, t, cyber, accent);
+      const rx = boxW * 0.33, ry = boxH * 0.26;
+      if (b.pts > 0) drawMiniCoin(ctx, cx + Math.cos(t * 2.3) * rx, cy - 6 * sc + Math.sin(t * 2.3) * ry, 7 * sc, t);
+      if (b.stars > 0) drawMiniStar(ctx, cx + Math.cos(t * 2.3 + Math.PI) * rx, cy - 6 * sc + Math.sin(t * 2.3 + Math.PI) * ry, 6.8 * sc, t);
+    }
+
+    ctx.restore();
+    // Crisp stage border
+    ctx.save();
+    ctx.strokeStyle = cyber ? accent : PAL.INK;
+    ctx.lineWidth = 1.8 * sc;
+    roundRectPath(ctx, cx - boxW / 2, cy - boxH / 2, boxW, boxH, 10 * sc);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---- SHOP (ANIMATED VISUAL SHOWCASE: SKINS GRID + HERO BUNDLE BANNERS) ----
   function drawShop(ctx, W, H, sc) {
-    drawSkyBackdrop(ctx, W, H, performance.now() / 1000, 0, ["#4a3e6b", "#927ab8", "#f3d7ba"]);
+    const t = performance.now() / 1000;
+    const cyber = isCyber();
+    drawSkyBackdrop(ctx, W, H, t, 0, ["#4a3e6b", "#927ab8", "#f3d7ba"]);
     drawTopCurrency(ctx, W, sc);
     const { x, w } = panelBounds(W, H, sc);
 
@@ -811,63 +1032,299 @@
       ctx.fillText(lbl, r.x + r.w / 2, r.y + r.h / 2);
     });
 
-    let items = [];
-    if (ui.shopTab === 0) items = SKINS.filter((s) => s.tier === "free" || s.tier === "points").map((s) => ({ type: "skin", s }));
-    else if (ui.shopTab === 1) items = SKINS.filter((s) => s.tier === "premium").map((s) => ({ type: "skin", s }));
-    else items = BUNDLES.map((b) => ({ type: "bundle", b }));
-
-    const listY = ty + th + 10 * sc;
-    const rowH = Math.min(72 * sc, (H - listY - 82 * sc) / Math.max(4, items.length) - 6 * sc);
+    const contentY = ty + th + 10 * sc;
+    const navTop = H - 72 * sc;
     ui.shopItems = [];
-    items.forEach((it, idx) => {
-      const ry = listY + idx * (rowH + 6 * sc);
-      const r = { x, y: ry, w, h: rowH, item: it };
-      ui.shopItems.push(r);
-      inkPanel(ctx, r.x, r.y, r.w, r.h, PAL.PAPER, 12 * sc, 2.5 * sc, 3 * sc);
-      ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      if (it.type === "skin") {
+    ui.shopPrev = null;
+    ui.shopNext = null;
+
+    if (ui.shopTab === 0 || ui.shopTab === 1) {
+      // 2x2 Visual Aircraft Showcase Grid
+      const all = (ui.shopTab === 0
+        ? SKINS.filter((s) => s.tier === "free" || s.tier === "points")
+        : SKINS.filter((s) => s.tier === "premium")
+      ).map((s) => ({ type: "skin", s }));
+
+      const perPage = 4;
+      const totalPages = Math.max(1, Math.ceil(all.length / perPage));
+      ui.shopPage = clamp(ui.shopPage, 0, totalPages - 1);
+      const pageItems = all.slice(ui.shopPage * perPage, ui.shopPage * perPage + perPage);
+
+      const pagerH = totalPages > 1 ? 38 * sc : 0;
+      const gridH = navTop - contentY - pagerH - 8 * sc;
+      const gap = 10 * sc;
+      const cardW = (w - gap) / 2;
+      const cardH = Math.max(168 * sc, (gridH - gap) / 2);
+      const pf = Meta.pilotDef();
+
+      pageItems.forEach((it, idx) => {
         const s = it.s;
         const owned = Meta.skins.has(s.id), eq = Meta.equippedSkin === s.id;
-        ctx.fillStyle = s.tint || PAL.SUN; ctx.strokeStyle = PAL.INK; ctx.lineWidth = 2 * sc;
-        ctx.beginPath(); ctx.arc(r.x + 24 * sc, r.y + r.h / 2, 13 * sc, 0, TAU); ctx.fill(); ctx.stroke();
-        ctx.font = "900 " + (13.5 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
-        ctx.fillText(s.name, r.x + 48 * sc, r.y + r.h * 0.34);
-        ctx.font = "800 " + (10.5 * sc) + "px sans-serif"; ctx.fillStyle = tMuted();
-        ctx.fillText(s.desc, r.x + 48 * sc, r.y + r.h * 0.68);
-        const btnCol = eq ? "#7fe4ff" : owned ? PAL.CARD : s.tier === "premium" ? PAL.PINK : PAL.SUN;
-        const btnTxt = eq ? "已裝備" : owned ? "裝備" : s.tier === "premium" ? ("NT$ " + s.priceNT) : (s.cost + " 積分");
-        inkPanel(ctx, r.x + r.w - 96 * sc, r.y + r.h / 2 - 16 * sc, 86 * sc, 32 * sc, btnCol, 9 * sc, 2 * sc, 2 * sc);
-        ctx.textAlign = "center"; ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = owned && !eq ? tInk() : tDark();
-        ctx.fillText(btnTxt, r.x + r.w - 53 * sc, r.y + r.h / 2);
-      } else {
-        const b = it.b;
-        const today = new Date().toISOString().slice(0, 10);
-        const claimed = b.kind === "daily" ? Meta.dailyClaimDate === today : (b.kind !== "paid" && Meta.bundlesClaimed.has(b.id));
-        ctx.font = "900 " + (13.5 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
-        ctx.fillText("🎁 " + b.name, r.x + 14 * sc, r.y + r.h * 0.34);
-        ctx.font = "800 " + (10.5 * sc) + "px sans-serif"; ctx.fillStyle = tMuted();
-        ctx.fillText(b.desc, r.x + 14 * sc, r.y + r.h * 0.68);
-        const btnTxt = claimed ? "已領取" : b.kind === "free" || b.kind === "daily" ? "免費領取" : b.kind === "stars" ? ("⭐" + b.costStars) : ("NT$ " + b.priceNT);
-        inkPanel(ctx, r.x + r.w - 96 * sc, r.y + r.h / 2 - 16 * sc, 86 * sc, 32 * sc, claimed ? "#cfcfcf" : b.kind === "paid" ? PAL.PINK : PAL.SUN, 9 * sc, 2 * sc, 2 * sc);
-        ctx.textAlign = "center"; ctx.font = "900 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = tDark();
-        ctx.fillText(btnTxt, r.x + r.w - 53 * sc, r.y + r.h / 2);
-      }
-    });
+        const col = idx % 2, row = Math.floor(idx / 2);
+        const rx = x + col * (cardW + gap);
+        const ry = contentY + row * (cardH + gap);
+        const r = { x: rx, y: ry, w: cardW, h: cardH, item: it };
+        ui.shopItems.push(r);
 
-    // Simulated NT$ In-App Purchase Confirmation Modal
+        const isPrem = s.tier === "premium";
+        inkPanel(ctx, rx, ry, cardW, cardH, isPrem ? (cyber ? "#261438" : "#fff1e6") : PAL.PAPER, 14 * sc, 2.8 * sc, 3.5 * sc);
+
+        // Animated Aircraft Showcase Stage
+        const stagePad = 8 * sc;
+        const stageW = cardW - stagePad * 2;
+        const stageH = Math.max(82 * sc, cardH * 0.56);
+        const scx = rx + cardW / 2, scy = ry + stagePad + stageH / 2;
+
+        ctx.save();
+        roundRectPath(ctx, rx + stagePad, ry + stagePad, stageW, stageH, 10 * sc);
+        ctx.clip();
+        const stGrad = ctx.createRadialGradient(scx, scy, 6 * sc, scx, scy, stageW * 0.65);
+        if (cyber) {
+          stGrad.addColorStop(0, isPrem ? "rgba(255, 42, 133, 0.34)" : "rgba(0, 245, 255, 0.24)");
+          stGrad.addColorStop(1, "#0a1026");
+        } else {
+          stGrad.addColorStop(0, isPrem ? "rgba(255, 211, 77, 0.42)" : "rgba(127, 228, 255, 0.28)");
+          stGrad.addColorStop(1, "#2f241c");
+        }
+        ctx.fillStyle = stGrad;
+        ctx.fillRect(rx + stagePad, ry + stagePad, stageW, stageH);
+
+        // Subtle rotating halo ring behind plane
+        ctx.save();
+        ctx.translate(scx, scy);
+        ctx.rotate(t * 0.6 + idx);
+        ctx.strokeStyle = s.tint || "#ffe066";
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 2 * sc;
+        ctx.setLineDash([8 * sc, 6 * sc]);
+        ctx.beginPath(); ctx.arc(0, 0, Math.min(stageW, stageH) * 0.38, 0, TAU); ctx.stroke();
+        ctx.restore();
+
+        // Live hovering 3D aircraft preview with exact skin tint & aura
+        const hoverY = Math.sin(t * 2.6 + idx * 1.1) * 3.5 * sc;
+        const bank = Math.sin(t * 1.8 + idx) * 0.14;
+        ctx.save();
+        ctx.translate(scx, scy + hoverY);
+        drawSkinAura(ctx, Math.min(stageW, stageH) * 0.34, s.id, t);
+        const pSz = Math.min(stageW, stageH) * 0.86;
+        drawAircraft3D(ctx, "pilots", pf.index, pSz, pSz, {
+          facingUp: true, bank, scale: sc * 0.9, time: t, skinTint: s.tint,
+        });
+        ctx.restore();
+        ctx.restore();
+
+        // Stage outline
+        ctx.save();
+        ctx.strokeStyle = cyber ? (isPrem ? "#ff4da6" : "#00f5ff") : PAL.INK;
+        ctx.lineWidth = 1.6 * sc;
+        roundRectPath(ctx, rx + stagePad, ry + stagePad, stageW, stageH, 10 * sc);
+        ctx.stroke();
+        ctx.restore();
+
+        // Holo sheen for premium cards
+        if (isPrem) drawHoloSheen(ctx, rx, ry, cardW, cardH, 14 * sc, t, idx * 0.7);
+
+        // Corner status badges
+        if (isPrem) {
+          inkPanel(ctx, rx + 10 * sc, ry + 10 * sc, 54 * sc, 20 * sc, "#ff2a85", 6 * sc, 1.5 * sc, 1 * sc);
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.font = "900 " + (9.5 * sc) + "px sans-serif"; ctx.fillStyle = "#ffffff";
+          ctx.fillText("💎 SSR", rx + 37 * sc, ry + 20 * sc);
+        }
+        if (eq) {
+          inkPanel(ctx, rx + cardW - 64 * sc, ry + 10 * sc, 54 * sc, 20 * sc, "#00f5ff", 6 * sc, 1.5 * sc, 1 * sc);
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.font = "900 " + (9.5 * sc) + "px sans-serif"; ctx.fillStyle = "#0a1026";
+          ctx.fillText("✓ 裝備中", rx + cardW - 37 * sc, ry + 20 * sc);
+        }
+
+        // Skin Name & Description
+        const textTop = ry + stagePad + stageH + 14 * sc;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "900 " + (13 * sc) + "px sans-serif";
+        ctx.fillStyle = isPrem ? (cyber ? "#ffe066" : PAL.RED) : tInk();
+        ctx.fillText(s.name, scx, textTop, cardW - 14 * sc);
+
+        ctx.font = "800 " + (9.8 * sc) + "px sans-serif";
+        ctx.fillStyle = tMuted();
+        ctx.fillText(s.desc, scx, textTop + 17 * sc, cardW - 14 * sc);
+
+        // Full-width bottom CTA button
+        const btnH = 29 * sc, btnY = ry + cardH - btnH - 8 * sc;
+        const btnCol = eq ? "#7fe4ff" : owned ? PAL.CARD : isPrem ? PAL.PINK : PAL.SUN;
+        const btnTxt = eq ? "已裝備" : owned ? "裝備" : isPrem ? ("NT$ " + s.priceNT) : (s.cost + " 積分");
+        inkPanel(ctx, rx + 8 * sc, btnY, cardW - 16 * sc, btnH, btnCol, 8 * sc, 2 * sc, 2 * sc);
+        ctx.font = "900 " + (11 * sc) + "px sans-serif";
+        ctx.fillStyle = owned && !eq ? tInk() : tDark();
+        ctx.fillText(btnTxt, scx, btnY + btnH / 2);
+      });
+
+      if (totalPages > 1) {
+        const py = navTop - 36 * sc;
+        ui.shopPrev = { x, y: py, w: 96 * sc, h: 30 * sc };
+        ui.shopNext = { x: x + w - 96 * sc, y: py, w: 96 * sc, h: 30 * sc };
+        inkPanel(ctx, ui.shopPrev.x, py, 96 * sc, 30 * sc, ui.shopPage > 0 ? PAL.PAPER : "#6c6f78", 8 * sc, 2 * sc, 2 * sc);
+        inkPanel(ctx, ui.shopNext.x, py, 96 * sc, 30 * sc, ui.shopPage < totalPages - 1 ? PAL.PAPER : "#6c6f78", 8 * sc, 2 * sc, 2 * sc);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "900 " + (11.5 * sc) + "px sans-serif";
+        ctx.fillStyle = ui.shopPage > 0 ? tInk() : "#222";
+        ctx.fillText("◂ 上一頁", ui.shopPrev.x + 48 * sc, py + 15 * sc);
+        ctx.fillStyle = ui.shopPage < totalPages - 1 ? tInk() : "#222";
+        ctx.fillText("下一頁 ▸", ui.shopNext.x + 48 * sc, py + 15 * sc);
+        inkLabel(ctx, "第 " + (ui.shopPage + 1) + " / " + totalPages + " 頁", W / 2, py + 15 * sc, PAL.PAPER, PAL.INK, 3 * sc);
+      }
+    } else {
+      // Tab 2: Animated Bundles Showcase (1 Hero Banner + 2 Side-by-Side Animated Cards per page)
+      const BUNDLE_ORDER = ["legend_box", "starter_gift", "royal_pack", "ace_pack", "daily_gift", "stars_vip"];
+      const ordered = [...BUNDLES].sort((a, b) => {
+        const ia = BUNDLE_ORDER.indexOf(a.id), ib = BUNDLE_ORDER.indexOf(b.id);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      }).map((b) => ({ type: "bundle", b }));
+
+      const perPage = 3;
+      const totalPages = Math.max(1, Math.ceil(ordered.length / perPage));
+      ui.shopPage = clamp(ui.shopPage, 0, totalPages - 1);
+      const pageItems = ordered.slice(ui.shopPage * perPage, ui.shopPage * perPage + perPage);
+      const today = new Date().toISOString().slice(0, 10);
+
+      const pagerH = totalPages > 1 ? 38 * sc : 0;
+      const availH = navTop - contentY - pagerH - 8 * sc;
+      const gap = 10 * sc;
+      const heroH = Math.max(150 * sc, availH * 0.45);
+      const subH = Math.max(168 * sc, availH - heroH - gap);
+
+      // Featured Hero Bundle Banner
+      if (pageItems[0]) {
+        const it = pageItems[0], b = it.b;
+        const claimed = b.kind === "daily" ? Meta.dailyClaimDate === today : (b.kind !== "paid" && Meta.bundlesClaimed.has(b.id));
+        const r = { x, y: contentY, w, h: heroH, item: it };
+        ui.shopItems.push(r);
+
+        inkPanel(ctx, r.x, r.y, r.w, r.h, cyber ? "#231238" : "#3a221d", 16 * sc, 3.2 * sc, 4 * sc);
+        const artW = r.w * 0.46, artH = r.h - 20 * sc;
+        drawBundleShowcaseArt(ctx, b, r.x + 10 * sc + artW / 2, r.y + r.h / 2, artW, artH, t, sc, cyber);
+        drawHoloSheen(ctx, r.x, r.y, r.w, r.h, 16 * sc, t, 0.2);
+
+        const rxInfo = r.x + artW + 22 * sc;
+        const infoW = r.w - artW - 34 * sc;
+        // Ribbon Tag
+        const tagTxt = b.id === "legend_box" ? "🔥 傳說旗艦 500%" : b.kind === "paid" ? "💎 超值組合包" : "🎁 限時補給";
+        inkPanel(ctx, rxInfo, r.y + 14 * sc, Math.min(126 * sc, infoW), 22 * sc, "#ff2a85", 6 * sc, 1.5 * sc, 1 * sc);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "900 " + (10 * sc) + "px sans-serif"; ctx.fillStyle = "#ffffff";
+        ctx.fillText(tagTxt, rxInfo + Math.min(126 * sc, infoW) / 2, r.y + 25 * sc);
+
+        ctx.textAlign = "left";
+        ctx.font = "900 " + (17 * sc) + "px sans-serif"; ctx.fillStyle = PAL.SUN;
+        ctx.fillText(b.name, rxInfo, r.y + 58 * sc, infoW);
+
+        // Reward chips
+        const chips = [];
+        if (b.skinId) chips.push("✈️ 限定塗裝");
+        if (b.pts > 0) chips.push("💰 +" + b.pts);
+        if (b.stars > 0) chips.push("⭐ +" + b.stars);
+        ctx.font = "800 " + (11 * sc) + "px sans-serif"; ctx.fillStyle = "#eafcff";
+        ctx.fillText(chips.join("  "), rxInfo, r.y + 84 * sc, infoW);
+        ctx.font = "800 " + (10 * sc) + "px sans-serif"; ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(b.desc, rxInfo, r.y + 104 * sc, infoW);
+
+        const btnH = 34 * sc, btnY = r.y + r.h - btnH - 12 * sc;
+        const btnTxt = claimed ? "已領取" : b.kind === "free" || b.kind === "daily" ? "免費領取" : b.kind === "stars" ? ("⭐ " + b.costStars) : ("NT$ " + b.priceNT);
+        inkPanel(ctx, rxInfo, btnY, infoW, btnH, claimed ? "#7a7c82" : b.kind === "paid" ? PAL.PINK : PAL.SUN, 10 * sc, 2.2 * sc, 2 * sc);
+        ctx.textAlign = "center"; ctx.font = "900 " + (13 * sc) + "px sans-serif"; ctx.fillStyle = tDark();
+        ctx.fillText(btnTxt, rxInfo + infoW / 2, btnY + btnH / 2);
+      }
+
+      // Lower 2 Side-by-Side Animated Bundle Cards
+      const subY = contentY + heroH + gap;
+      const cardW = (w - gap) / 2;
+      pageItems.slice(1).forEach((it, idx) => {
+        const b = it.b;
+        const claimed = b.kind === "daily" ? Meta.dailyClaimDate === today : (b.kind !== "paid" && Meta.bundlesClaimed.has(b.id));
+        const rx = x + idx * (cardW + gap);
+        const r = { x: rx, y: subY, w: cardW, h: subH, item: it };
+        ui.shopItems.push(r);
+
+        const isPaid = b.kind === "paid";
+        const isFree = b.kind === "free" || b.kind === "daily";
+        inkPanel(ctx, rx, subY, cardW, subH, isPaid ? (cyber ? "#261438" : "#fff1e6") : PAL.PAPER, 14 * sc, 2.8 * sc, 3.5 * sc);
+
+        const artW = cardW - 16 * sc;
+        const artH = Math.max(82 * sc, subH * 0.54);
+        drawBundleShowcaseArt(ctx, b, rx + cardW / 2, subY + 8 * sc + artH / 2, artW, artH, t + idx * 0.8, sc, cyber);
+        if (isPaid) drawHoloSheen(ctx, rx, subY, cardW, subH, 14 * sc, t, 1.1 + idx * 0.6);
+
+        if (isFree && !claimed) {
+          inkPanel(ctx, rx + 10 * sc, subY + 10 * sc, 54 * sc, 20 * sc, "#10b981", 6 * sc, 1.5 * sc, 1 * sc);
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.font = "900 " + (9.5 * sc) + "px sans-serif"; ctx.fillStyle = "#ffffff";
+          ctx.fillText("FREE 免費", rx + 37 * sc, subY + 20 * sc);
+        }
+
+        const scx = rx + cardW / 2;
+        const textTop = subY + 8 * sc + artH + 15 * sc;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "900 " + (12.8 * sc) + "px sans-serif"; ctx.fillStyle = isPaid ? (cyber ? "#ffe066" : PAL.RED) : tInk();
+        ctx.fillText(b.name, scx, textTop, cardW - 14 * sc);
+
+        const subSummary = [b.skinId ? "限定機身" : "補給箱", b.pts > 0 ? "+" + b.pts + "積" : "", b.stars > 0 ? "+" + b.stars + "星" : ""].filter(Boolean).join(" · ");
+        ctx.font = "800 " + (10 * sc) + "px sans-serif"; ctx.fillStyle = tMuted();
+        ctx.fillText(subSummary, scx, textTop + 17 * sc, cardW - 14 * sc);
+
+        const btnH = 30 * sc, btnY = subY + subH - btnH - 8 * sc;
+        const btnTxt = claimed ? "已領取" : isFree ? "免費領取" : b.kind === "stars" ? ("⭐ " + b.costStars) : ("NT$ " + b.priceNT);
+        inkPanel(ctx, rx + 8 * sc, btnY, cardW - 16 * sc, btnH, claimed ? "#7a7c82" : isPaid ? PAL.PINK : PAL.SUN, 8 * sc, 2 * sc, 2 * sc);
+        ctx.font = "900 " + (11.5 * sc) + "px sans-serif"; ctx.fillStyle = tDark();
+        ctx.fillText(btnTxt, scx, btnY + btnH / 2);
+      });
+
+      if (totalPages > 1) {
+        const py = navTop - 36 * sc;
+        ui.shopPrev = { x, y: py, w: 96 * sc, h: 30 * sc };
+        ui.shopNext = { x: x + w - 96 * sc, y: py, w: 96 * sc, h: 30 * sc };
+        inkPanel(ctx, ui.shopPrev.x, py, 96 * sc, 30 * sc, ui.shopPage > 0 ? PAL.PAPER : "#6c6f78", 8 * sc, 2 * sc, 2 * sc);
+        inkPanel(ctx, ui.shopNext.x, py, 96 * sc, 30 * sc, ui.shopPage < totalPages - 1 ? PAL.PAPER : "#6c6f78", 8 * sc, 2 * sc, 2 * sc);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "900 " + (11.5 * sc) + "px sans-serif";
+        ctx.fillStyle = ui.shopPage > 0 ? tInk() : "#222";
+        ctx.fillText("◂ 上一頁", ui.shopPrev.x + 48 * sc, py + 15 * sc);
+        ctx.fillStyle = ui.shopPage < totalPages - 1 ? tInk() : "#222";
+        ctx.fillText("下一頁 ▸", ui.shopNext.x + 48 * sc, py + 15 * sc);
+        inkLabel(ctx, "第 " + (ui.shopPage + 1) + " / " + totalPages + " 頁", W / 2, py + 15 * sc, PAL.PAPER, PAL.INK, 3 * sc);
+      }
+    }
+
+    // Simulated NT$ In-App Purchase Confirmation Modal (with Live Animated Preview!)
     if (ui.payModal) {
-      ctx.fillStyle = "rgba(18, 12, 8, 0.7)"; ctx.fillRect(0, 0, W, H);
-      const mx = x + 16 * sc, mw = w - 32 * sc, mh = 190 * sc, my = H / 2 - mh / 2;
+      ctx.fillStyle = "rgba(18, 12, 8, 0.74)"; ctx.fillRect(0, 0, W, H);
+      const mx = x + 14 * sc, mw = w - 28 * sc, mh = 282 * sc, my = H / 2 - mh / 2;
       inkPanel(ctx, mx, my, mw, mh, PAL.PAPER, 18 * sc, 4 * sc, 6 * sc);
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + (18 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
-      ctx.fillText("💎 模擬商店直購確認", mx + mw / 2, my + 34 * sc);
-      ctx.font = "800 " + (14 * sc) + "px sans-serif";
-      ctx.fillText(ui.payModal.title, mx + mw / 2, my + 74 * sc);
-      ctx.fillStyle = tAccent();
-      ctx.fillText("售價：NT$ " + ui.payModal.priceNT + " (本地模擬 · 不會實際扣款)", mx + mw / 2, my + 102 * sc);
-      const can = { x: mx + 18 * sc, y: my + 130 * sc, w: (mw - 48 * sc) / 2, h: 42 * sc };
-      const ok = { x: mx + mw / 2 + 6 * sc, y: my + 130 * sc, w: (mw - 48 * sc) / 2, h: 42 * sc };
+      ctx.font = "900 " + (17 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
+      ctx.fillText("💎 模擬商店直購確認", mx + mw / 2, my + 28 * sc);
+
+      const mItem = ui.payModal.item;
+      const pvW = mw - 48 * sc, pvH = 98 * sc;
+      if (mItem && mItem.type === "bundle") {
+        drawBundleShowcaseArt(ctx, mItem.b, mx + mw / 2, my + 98 * sc, pvW, pvH, t, sc, cyber);
+      } else if (mItem && mItem.type === "skin") {
+        const pf = Meta.pilotDef();
+        ctx.save();
+        roundRectPath(ctx, mx + 24 * sc, my + 49 * sc, pvW, pvH, 10 * sc);
+        ctx.fillStyle = cyber ? "#0a1026" : "#2f241c"; ctx.fill();
+        ctx.strokeStyle = cyber ? "#ff4da6" : PAL.INK; ctx.lineWidth = 2 * sc; ctx.stroke();
+        ctx.translate(mx + mw / 2, my + 98 * sc + Math.sin(t * 2.8) * 3 * sc);
+        drawSkinAura(ctx, 36 * sc, mItem.s.id, t);
+        drawAircraft3D(ctx, "pilots", pf.index, 78 * sc, 78 * sc, { facingUp: true, bank: Math.sin(t * 1.9) * 0.14, scale: sc, time: t, skinTint: mItem.s.tint });
+        ctx.restore();
+      }
+
+      ctx.font = "900 " + (15 * sc) + "px sans-serif"; ctx.fillStyle = tInk();
+      ctx.fillText(ui.payModal.title, mx + mw / 2, my + 168 * sc, mw - 24 * sc);
+      ctx.font = "800 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = tAccent();
+      ctx.fillText("售價：NT$ " + ui.payModal.priceNT + " (本地模擬 · 不會實際扣款)", mx + mw / 2, my + 194 * sc, mw - 24 * sc);
+      const can = { x: mx + 18 * sc, y: my + 220 * sc, w: (mw - 48 * sc) / 2, h: 44 * sc };
+      const ok = { x: mx + mw / 2 + 6 * sc, y: my + 220 * sc, w: (mw - 48 * sc) / 2, h: 44 * sc };
       ui.modalCancel = can; ui.modalConfirm = ok;
       inkPanel(ctx, can.x, can.y, can.w, can.h, PAL.CARD, 10 * sc, 2.5 * sc, 2 * sc);
       ctx.fillStyle = tInk(); ctx.font = "900 " + (14 * sc) + "px sans-serif";
@@ -1965,8 +2422,10 @@
 
     if (G.state === "shop") {
       for (const t of ui.shopTabs) {
-        if (hitRect(t, px, py)) { ui.shopTab = t.idx; AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true; }
+        if (hitRect(t, px, py)) { ui.shopTab = t.idx; ui.shopPage = 0; AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true; }
       }
+      if (hitRect(ui.shopPrev, px, py)) { ui.shopPage = Math.max(0, ui.shopPage - 1); AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true; }
+      if (hitRect(ui.shopNext, px, py)) { ui.shopPage++; AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true; }
       for (const row of ui.shopItems) {
         if (hitRect(row, px, py)) {
           const it = row.item;
