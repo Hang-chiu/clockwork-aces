@@ -239,6 +239,30 @@ async function runTests() {
   assert.strictEqual(G.state, "playing");
   for (const tKey of Object.keys(TECHS)) assert.ok(pl.evos[tKey], "EVO must unlock for " + tKey);
 
+  // Exercise all 15 custom vector upgrade badges across both themes in Draft + Lucky Wheel
+  for (const th of ["cyber", "retro"]) {
+    Meta.theme = th;
+    G.state = "levelup";
+    G.draft = [
+      { id: "power", kind: "core", icon: "🔺", name: "彈頭鍛造", desc: "基礎子彈威力 +25%" },
+      { id: "spread", kind: "core", icon: "💥", name: "多向散彈", desc: "主砲齊射數 +2" },
+      { id: "rapid", kind: "core", icon: "⚡", name: "射速增壓", desc: "主砲連射頻率 +18%" },
+    ];
+    renderFrame();
+    G.draft = [
+      { id: "wing", kind: "core", icon: "🛩️", name: "側翼僚機", desc: "增加成對同步開火僚機" },
+      { id: "heal", kind: "core", icon: "❤️", name: "機體修復", desc: "生命 +1 並回復護盾" },
+      { id: "bonus", kind: "pts", icon: "✨", name: "雲海補給金", pts: 300, score: 300, desc: "+300" },
+    ];
+    renderFrame();
+    COMBAT.openLuckyWheel();
+    renderFrame();
+    G.wheel.done = true;
+    G.wheel.rewards = [COMBAT.WHEEL_PRIZES[0], COMBAT.WHEEL_PRIZES[13]];
+    renderFrame();
+  }
+  Meta.theme = "cyber";
+
   // Exercise Lucky Wheel spin & collect (both cyber & retro contrast paths)
   Meta.theme = "cyber";
   COMBAT.openLuckyWheel();

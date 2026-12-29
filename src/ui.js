@@ -1146,6 +1146,347 @@
     }
   }
 
+  // ---- HIGH-DETAIL VECTOR UPGRADE & WHEEL BADGES (replaces generic emojis) ----
+  function drawUpgradeIcon(ctx, id, cx, cy, size, cyber) {
+    const s = size;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (id === "power") {
+      // 高能穿甲彈頭（亮橘紅→金黃金屬彈體＋白熱尖端＋青色充能彈帶＋雙向上加速箭頭）
+      const glow = ctx.createRadialGradient(0, 0, s * 0.1, 0, 0, s * 1.15);
+      glow.addColorStop(0, "rgba(255, 160, 48, 0.55)");
+      glow.addColorStop(1, "rgba(255, 90, 20, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(0, 0, s * 1.15, 0, TAU); ctx.fill();
+
+      // 兩側向上雙箭頭加速紋
+      ctx.strokeStyle = cyber ? "#00f5ff" : "#ffe066";
+      ctx.lineWidth = s * 0.12;
+      for (const side of [-1, 1]) {
+        const ax = side * s * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(ax - s * 0.16, s * 0.05); ctx.lineTo(ax, -s * 0.16); ctx.lineTo(ax + s * 0.16, s * 0.05);
+        ctx.moveTo(ax - s * 0.16, s * 0.42); ctx.lineTo(ax, s * 0.21); ctx.lineTo(ax + s * 0.16, s * 0.42);
+        ctx.stroke();
+      }
+      // 尾焰
+      const fl = ctx.createLinearGradient(0, s * 0.4, 0, s * 1.0);
+      fl.addColorStop(0, "#ffffff");
+      fl.addColorStop(0.4, "#ffd34d");
+      fl.addColorStop(1, "rgba(255, 75, 30, 0)");
+      ctx.fillStyle = fl;
+      ctx.beginPath(); ctx.moveTo(-s * 0.26, s * 0.48); ctx.lineTo(0, s * 1.02); ctx.lineTo(s * 0.26, s * 0.48); ctx.closePath(); ctx.fill();
+
+      // 金屬漸層穿甲彈體
+      const body = ctx.createLinearGradient(-s * 0.42, 0, s * 0.42, 0);
+      body.addColorStop(0, "#b91c1c");
+      body.addColorStop(0.35, "#ffe066");
+      body.addColorStop(0.68, "#f97316");
+      body.addColorStop(1, "#7c2d12");
+      ctx.fillStyle = body;
+      ctx.strokeStyle = "#180c08";
+      ctx.lineWidth = s * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.96);
+      ctx.quadraticCurveTo(s * 0.44, -s * 0.36, s * 0.40, s * 0.48);
+      ctx.lineTo(-s * 0.40, s * 0.48);
+      ctx.quadraticCurveTo(-s * 0.44, -s * 0.36, 0, -s * 0.96);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      // 青色充能彈帶
+      ctx.fillStyle = "#00f5ff";
+      ctx.fillRect(-s * 0.39, s * 0.08, s * 0.78, s * 0.18);
+      ctx.strokeStyle = "#e0ffff";
+      ctx.lineWidth = s * 0.05;
+      ctx.strokeRect(-s * 0.39, s * 0.08, s * 0.78, s * 0.18);
+
+      // 白熱尖端高光
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.86);
+      ctx.quadraticCurveTo(s * 0.17, -s * 0.46, s * 0.12, -s * 0.24);
+      ctx.lineTo(-s * 0.12, -s * 0.24);
+      ctx.quadraticCurveTo(-s * 0.17, -s * 0.46, 0, -s * 0.86);
+      ctx.closePath(); ctx.fill();
+    } else if (id === "spread") {
+      // 三向霓虹青／金擴散光束＋底部白色砲口光核
+      const angles = [-0.46, 0, 0.46];
+      angles.forEach((a, idx) => {
+        ctx.save();
+        ctx.rotate(a);
+        const col = idx === 1 ? "#ffe066" : (cyber ? "#00f5ff" : "#ff9b38");
+        ctx.fillStyle = col;
+        ctx.strokeStyle = "#0a1020";
+        ctx.lineWidth = s * 0.08;
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 0.98);
+        ctx.lineTo(s * 0.16, -s * 0.45);
+        ctx.lineTo(s * 0.09, s * 0.42);
+        ctx.lineTo(-s * 0.09, s * 0.42);
+        ctx.lineTo(-s * 0.16, -s * 0.45);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.ellipse(0, -s * 0.45, s * 0.06, s * 0.34, 0, 0, TAU); ctx.fill();
+        ctx.restore();
+      });
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = cyber ? "#00f5ff" : "#ffe066";
+      ctx.lineWidth = s * 0.12;
+      ctx.beginPath(); ctx.arc(0, s * 0.56, s * 0.28, 0, TAU); ctx.fill(); ctx.stroke();
+    } else if (id === "rapid") {
+      // 銳利金青雙色超頻閃電＋高速速度線
+      ctx.strokeStyle = cyber ? "rgba(0, 245, 255, 0.72)" : "rgba(255, 211, 77, 0.72)";
+      ctx.lineWidth = s * 0.09;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.78, -s * 0.36); ctx.lineTo(-s * 0.46, -s * 0.36);
+      ctx.moveTo(-s * 0.86, s * 0.06);  ctx.lineTo(-s * 0.52, s * 0.06);
+      ctx.moveTo(s * 0.50, s * 0.26);   ctx.lineTo(s * 0.86, s * 0.26);
+      ctx.stroke();
+
+      const bolt = ctx.createLinearGradient(0, -s * 0.96, 0, s * 0.96);
+      bolt.addColorStop(0, "#ffffff");
+      bolt.addColorStop(0.45, "#ffe066");
+      bolt.addColorStop(1, cyber ? "#00f5ff" : "#ff6b35");
+      ctx.fillStyle = bolt;
+      ctx.strokeStyle = "#12101a";
+      ctx.lineWidth = s * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(s * 0.16, -s * 0.96);
+      ctx.lineTo(-s * 0.50, s * 0.06);
+      ctx.lineTo(s * 0.02, s * 0.06);
+      ctx.lineTo(-s * 0.22, s * 0.96);
+      ctx.lineTo(s * 0.54, -s * 0.12);
+      ctx.lineTo(s * 0.04, -s * 0.12);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (id === "wing") {
+      // 中央主機箭頭＋左右兩架發光青色迷你僚機與尾焰
+      const drawMiniJet = (x, y, scJet, main) => {
+        ctx.save(); ctx.translate(x, y); ctx.scale(scJet, scJet);
+        ctx.fillStyle = main ? "#ffe066" : "#00f5ff";
+        ctx.beginPath(); ctx.moveTo(-s * 0.12, s * 0.38); ctx.lineTo(0, s * 0.78); ctx.lineTo(s * 0.12, s * 0.38); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = main ? "#f8fafc" : "#38bdf8";
+        ctx.strokeStyle = "#0a1020";
+        ctx.lineWidth = s * 0.09;
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 0.62);
+        ctx.lineTo(s * 0.44, s * 0.34);
+        ctx.lineTo(0, s * 0.16);
+        ctx.lineTo(-s * 0.44, s * 0.34);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      };
+      drawMiniJet(-s * 0.62, s * 0.22, 0.72, false);
+      drawMiniJet(s * 0.62, s * 0.22, 0.72, false);
+      drawMiniJet(0, -s * 0.08, 1.0, true);
+    } else if (id === "heal") {
+      // 外圈六角防護環＋內層紅／翠綠發光修復十字核心
+      ctx.fillStyle = cyber ? "rgba(16, 185, 129, 0.22)" : "rgba(255, 90, 90, 0.22)";
+      ctx.strokeStyle = cyber ? "#34d399" : "#ff6b6b";
+      ctx.lineWidth = s * 0.12;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU - Math.PI / 2;
+        const r = s * 0.92;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = cyber ? "#34d399" : "#ef4444";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = s * 0.08;
+      const t = s * 0.22, l = s * 0.56;
+      ctx.beginPath();
+      ctx.moveTo(-t, -l); ctx.lineTo(t, -l); ctx.lineTo(t, -t);
+      ctx.lineTo(l, -t); ctx.lineTo(l, t); ctx.lineTo(t, t);
+      ctx.lineTo(t, l); ctx.lineTo(-t, l); ctx.lineTo(-t, t);
+      ctx.lineTo(-l, t); ctx.lineTo(-l, -t); ctx.lineTo(-t, -t);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (id === "tesla") {
+      // 紫青高壓電漿球核心＋四周放射鋸齒電弧
+      ctx.strokeStyle = "#00f5ff";
+      ctx.lineWidth = s * 0.11;
+      for (let i = 0; i < 4; i++) {
+        ctx.save(); ctx.rotate((i * Math.PI) / 2 + 0.35);
+        ctx.beginPath();
+        ctx.moveTo(s * 0.34, 0); ctx.lineTo(s * 0.58, -s * 0.16); ctx.lineTo(s * 0.72, s * 0.14); ctx.lineTo(s * 0.96, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const orb = ctx.createRadialGradient(-s * 0.1, -s * 0.1, s * 0.06, 0, 0, s * 0.54);
+      orb.addColorStop(0, "#ffffff");
+      orb.addColorStop(0.45, "#7ef9ff");
+      orb.addColorStop(0.85, "#7c3aed");
+      orb.addColorStop(1, "#2e1065");
+      ctx.fillStyle = orb;
+      ctx.strokeStyle = "#e0f2fe";
+      ctx.lineWidth = s * 0.08;
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.48, 0, TAU); ctx.fill(); ctx.stroke();
+    } else if (id === "orbit") {
+      // 金青發光行星核心＋傾斜能量公轉環＋兩顆公轉光珠
+      ctx.save(); ctx.rotate(-0.42);
+      ctx.strokeStyle = cyber ? "#00f5ff" : "#ffe066";
+      ctx.lineWidth = s * 0.12;
+      ctx.beginPath(); ctx.ellipse(0, 0, s * 0.92, s * 0.36, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+
+      const sun = ctx.createRadialGradient(-s * 0.12, -s * 0.12, s * 0.05, 0, 0, s * 0.46);
+      sun.addColorStop(0, "#ffffff");
+      sun.addColorStop(0.45, "#ffe066");
+      sun.addColorStop(1, "#ea580c");
+      ctx.fillStyle = sun;
+      ctx.strokeStyle = "#1a1008";
+      ctx.lineWidth = s * 0.08;
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.42, 0, TAU); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#00f5ff"; ctx.lineWidth = s * 0.08;
+      ctx.beginPath(); ctx.arc(-s * 0.72, s * 0.24, s * 0.18, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(s * 0.74, -s * 0.26, s * 0.15, 0, TAU); ctx.fill(); ctx.stroke();
+    } else if (id === "fireworks") {
+      // 粉紅／金黃八芒星爆裂光束＋純白核心閃光
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
+        const r = i % 2 === 0 ? s * 0.96 : s * 0.62;
+        ctx.strokeStyle = i % 2 === 0 ? "#ff4fa3" : "#ffe066";
+        ctx.lineWidth = i % 2 === 0 ? s * 0.14 : s * 0.1;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, s * 0.09, 0, TAU); ctx.fill();
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.28, 0, TAU); ctx.fill();
+    } else if (id === "bouncer") {
+      // 翡翠青發光能量球＋銳利折線反彈雷射軌跡
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = s * 0.13;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.86, s * 0.42);
+      ctx.lineTo(-s * 0.36, -s * 0.68);
+      ctx.lineTo(s * 0.28, s * 0.62);
+      ctx.lineTo(s * 0.76, -s * 0.14);
+      ctx.stroke();
+      ctx.strokeStyle = "#d1fae5";
+      ctx.lineWidth = s * 0.05;
+      ctx.stroke();
+      const b = ctx.createRadialGradient(s * 0.62, -s * 0.2, s * 0.04, s * 0.68, -s * 0.14, s * 0.28);
+      b.addColorStop(0, "#ffffff"); b.addColorStop(0.5, "#6ee7b7"); b.addColorStop(1, "#059669");
+      ctx.fillStyle = b;
+      ctx.beginPath(); ctx.arc(s * 0.68, -s * 0.14, s * 0.26, 0, TAU); ctx.fill();
+    } else if (id === "airstrike") {
+      // 橘紅戰術瞄準十字準心＋中央俯衝飛彈剪影
+      ctx.strokeStyle = "#ff5a36";
+      ctx.lineWidth = s * 0.12;
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.76, 0, TAU); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.98); ctx.lineTo(0, -s * 0.56);
+      ctx.moveTo(0, s * 0.56);  ctx.lineTo(0, s * 0.98);
+      ctx.moveTo(-s * 0.98, 0); ctx.lineTo(-s * 0.56, 0);
+      ctx.moveTo(s * 0.56, 0);  ctx.lineTo(s * 0.98, 0);
+      ctx.stroke();
+
+      ctx.save(); ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = "#ffe066"; ctx.strokeStyle = "#1a0c08"; ctx.lineWidth = s * 0.08;
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.52);
+      ctx.quadraticCurveTo(s * 0.22, s * 0.08, s * 0.18, -s * 0.44);
+      ctx.lineTo(-s * 0.18, -s * 0.44);
+      ctx.quadraticCurveTo(-s * 0.22, s * 0.08, 0, s * 0.52);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else if (id === "hourglass") {
+      // 金色金屬上下框＋流動中的發光青金沙漏三角
+      ctx.fillStyle = "rgba(0, 245, 255, 0.22)";
+      ctx.strokeStyle = "#ffe066";
+      ctx.lineWidth = s * 0.11;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.54, -s * 0.72); ctx.lineTo(s * 0.54, -s * 0.72);
+      ctx.lineTo(s * 0.08, 0); ctx.lineTo(s * 0.54, s * 0.72);
+      ctx.lineTo(-s * 0.54, s * 0.72); ctx.lineTo(-s * 0.08, 0);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // 發光青金沙粒
+      ctx.fillStyle = "#00f5ff";
+      ctx.beginPath(); ctx.moveTo(-s * 0.34, -s * 0.48); ctx.lineTo(s * 0.34, -s * 0.48); ctx.lineTo(0, -s * 0.06); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#ffe066";
+      ctx.beginPath(); ctx.moveTo(-s * 0.38, s * 0.64); ctx.lineTo(s * 0.38, s * 0.64); ctx.lineTo(0, s * 0.18); ctx.closePath(); ctx.fill();
+      // 上下橫槓金屬蓋
+      ctx.fillStyle = "#f59e0b"; ctx.strokeStyle = "#1a1008"; ctx.lineWidth = s * 0.07;
+      ctx.fillRect(-s * 0.66, -s * 0.88, s * 1.32, s * 0.2); ctx.strokeRect(-s * 0.66, -s * 0.88, s * 1.32, s * 0.2);
+      ctx.fillRect(-s * 0.66, s * 0.68, s * 1.32, s * 0.2);  ctx.strokeRect(-s * 0.66, s * 0.68, s * 1.32, s * 0.2);
+    } else if (id === "armor") {
+      // 青藍漸層尖底盾牌＋白色雙 V 護盾紋
+      const grad = ctx.createLinearGradient(0, -s * 0.9, 0, s * 0.95);
+      grad.addColorStop(0, "#7ef9ff"); grad.addColorStop(1, "#0284c7");
+      ctx.fillStyle = grad; ctx.strokeStyle = "#0a1020"; ctx.lineWidth = s * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.92);
+      ctx.quadraticCurveTo(s * 0.52, -s * 0.92, s * 0.78, -s * 0.58);
+      ctx.lineTo(s * 0.78, -s * 0.02);
+      ctx.quadraticCurveTo(s * 0.66, s * 0.58, 0, s * 0.96);
+      ctx.quadraticCurveTo(-s * 0.66, s * 0.58, -s * 0.78, -s * 0.02);
+      ctx.lineTo(-s * 0.78, -s * 0.58);
+      ctx.quadraticCurveTo(-s * 0.52, -s * 0.92, 0, -s * 0.92);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = s * 0.13;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.38, -s * 0.22); ctx.lineTo(0, s * 0.32); ctx.lineTo(s * 0.38, -s * 0.22);
+      ctx.moveTo(-s * 0.24, -s * 0.46); ctx.lineTo(0, -s * 0.12); ctx.lineTo(s * 0.24, -s * 0.46);
+      ctx.stroke();
+    } else if (id === "fuel") {
+      // 傾斜高壓能量電池管＋發光桃紅電漿液與氣泡
+      ctx.rotate(-0.4);
+      ctx.fillStyle = "#1e293b"; ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = s * 0.09;
+      roundRectPath(ctx, -s * 0.42, -s * 0.72, s * 0.84, s * 1.44, s * 0.18);
+      ctx.fill(); ctx.stroke();
+      const liq = ctx.createLinearGradient(0, -s * 0.25, 0, s * 0.62);
+      liq.addColorStop(0, "#ff89c4"); liq.addColorStop(1, "#ff2a85");
+      ctx.fillStyle = liq;
+      roundRectPath(ctx, -s * 0.30, -s * 0.24, s * 0.60, s * 0.84, s * 0.1);
+      ctx.fill();
+      // 金屬蓋帽＋氣泡
+      ctx.fillStyle = "#00f5ff";
+      ctx.fillRect(-s * 0.22, -s * 0.90, s * 0.44, s * 0.18);
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(-s * 0.1, s * 0.14, s * 0.09, 0, TAU); ctx.arc(s * 0.12, -s * 0.04, s * 0.06, 0, TAU); ctx.fill();
+    } else if (id === "pinkstar") {
+      // 發光桃紅五芒結晶星＋純白星芒高光
+      const sg = ctx.createRadialGradient(0, 0, s * 0.08, 0, 0, s * 0.98);
+      sg.addColorStop(0, "#ffffff"); sg.addColorStop(0.45, "#ff5ca8"); sg.addColorStop(1, "rgba(255, 42, 133, 0)");
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.98, 0, TAU); ctx.fill();
+      ctx.fillStyle = "#ff4fa3"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = s * 0.08;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * TAU - Math.PI / 2;
+        const r = i % 2 === 0 ? s * 0.88 : s * 0.38;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.2, 0, TAU); ctx.fill();
+    } else {
+      // jackpot / bonus（立體亮金硬幣＋琥珀內圈＋中央浮雕菱星）
+      ctx.fillStyle = "#ffe066"; ctx.strokeStyle = "#1a1008"; ctx.lineWidth = s * 0.1;
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.86, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#d97706";
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.62, 0, TAU); ctx.fill();
+      ctx.fillStyle = "#fff4b8";
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.4); ctx.lineTo(s * 0.3, 0); ctx.lineTo(0, s * 0.4); ctx.lineTo(-s * 0.3, 0);
+      ctx.closePath(); ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
   // ---- MID-RUN ROUGE-LITE 3-CARD DRAFT ----
   function drawDraft(ctx, W, H, sc) {
     const G = C.G, p = C.player;
@@ -1169,6 +1510,7 @@
     ui.draftCards = [];
     const cards = G.draft || [];
     const ch = 122 * sc, gap = 10 * sc, startY = 132 * sc;
+    const cyber = isCyber();
     cards.forEach((c, i) => {
       const cy = startY + i * (ch + gap);
       const r = { x, y: cy, w, h: ch, idx: i };
@@ -1176,28 +1518,43 @@
       const isEvo = (c.kind === "weapon" && p.plugins[c.pairId] > 0) || (c.kind === "plugin" && p.tech[c.pairId] > 0);
       inkPanel(ctx, r.x, r.y, r.w, r.h, isEvo ? "#3d1828" : PAL.PAPER, 14 * sc, 3.5 * sc, 4 * sc);
 
-      ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + (30 * sc) + "px sans-serif";
-      ctx.fillStyle = isEvo ? PAL.SUN : tInk();
-      ctx.fillText(c.icon || "⚡", r.x + 16 * sc, r.y + ch / 2);
+      // Chamfered Icon Socket + High-Detail Vector Upgrade Badge
+      const sock = 54 * sc;
+      const sx = r.x + 14 * sc, sy = r.y + (ch - sock) / 2;
+      const cut = 8 * sc;
+      ctx.save();
+      ctx.fillStyle = cyber ? (isEvo ? "rgba(64, 16, 40, 0.92)" : "rgba(6, 18, 38, 0.9)") : (isEvo ? "#4c1c28" : "#3a2618");
+      ctx.strokeStyle = cyber ? (isEvo ? "#ffe066" : "#00f5ff") : (isEvo ? "#ffe066" : PAL.INK);
+      ctx.lineWidth = 2.4 * sc;
+      ctx.beginPath();
+      ctx.moveTo(sx + cut, sy); ctx.lineTo(sx + sock - cut, sy);
+      ctx.lineTo(sx + sock, sy + cut); ctx.lineTo(sx + sock, sy + sock - cut);
+      ctx.lineTo(sx + sock - cut, sy + sock); ctx.lineTo(sx + cut, sy + sock);
+      ctx.lineTo(sx, sy + sock - cut); ctx.lineTo(sx, sy + cut);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      drawUpgradeIcon(ctx, c.id, r.x + 41 * sc, r.y + ch / 2, 22 * sc, cyber);
 
+      const tx = r.x + 78 * sc;
+      const maxTW = r.w - 92 * sc;
       const titleCol = isEvo ? PAL.SUN : tInk();
       const subCol = isEvo ? PAL.PAPER : tMuted();
+      ctx.textAlign = "left"; ctx.textBaseline = "middle";
       ctx.font = "900 " + (16 * sc) + "px sans-serif"; ctx.fillStyle = titleCol;
       const lvNext = c.kind === "weapon" ? ((p.tech[c.id] || 0) + 1) : c.kind === "plugin" ? ((p.plugins[c.id] || 0) + 1) : null;
-      ctx.fillText((c.name || "") + (lvNext ? " Lv." + lvNext : ""), r.x + 62 * sc, r.y + 30 * sc);
+      ctx.fillText((c.name || "") + (lvNext ? " Lv." + lvNext : ""), tx, r.y + 30 * sc, maxTW);
 
       const descTxt = c.kind === "weapon" ? TECHS[c.id].desc[Math.min(2, p.tech[c.id] || 0)]
         : c.kind === "plugin" ? PLUGINS[c.id].desc : (c.desc || "");
       ctx.font = "800 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = subCol;
-      ctx.fillText(descTxt, r.x + 62 * sc, r.y + 58 * sc);
+      ctx.fillText(descTxt, tx, r.y + 58 * sc, maxTW);
 
       if (c.pairId) {
         const pairName = c.kind === "weapon" ? PLUGINS[c.pairId].name : TECHS[c.pairId].name;
         const evoName = c.kind === "weapon" ? TECHS[c.id].evoName : TECHS[c.pairId].evoName;
         ctx.font = "900 " + (11 * sc) + "px sans-serif";
         ctx.fillStyle = isEvo ? PAL.PINK : tAccent();
-        ctx.fillText((isEvo ? "★ 共鳴進化就緒 → " : "EVO 搭配 [" + pairName + "] → ") + evoName, r.x + 62 * sc, r.y + 88 * sc);
+        ctx.fillText((isEvo ? "★ 共鳴進化就緒 → " : "EVO 搭配 [" + pairName + "] → ") + evoName, tx, r.y + 88 * sc, maxTW);
       }
     });
 
@@ -1235,11 +1592,8 @@
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, a0, a0 + segA); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.save(); ctx.rotate(a0 + segA / 2);
       ctx.fillStyle = cyber ? "rgba(255, 255, 255, 0.16)" : "rgba(255, 255, 255, 0.42)";
-      ctx.beginPath(); ctx.arc(R * 0.72, 0, 14 * sc, 0, TAU); ctx.fill();
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillStyle = cyber ? "#eafcff" : PAL.INK;
-      ctx.font = "900 " + ((cyber ? 20 : 19) * sc) + "px sans-serif";
-      ctx.fillText(C.WHEEL_PRIZES[i].icon, R * 0.72, 0);
+      ctx.beginPath(); ctx.arc(R * 0.72, 0, 15 * sc, 0, TAU); ctx.fill();
+      drawUpgradeIcon(ctx, C.WHEEL_PRIZES[i].id, R * 0.72, 0, 12.5 * sc, cyber);
       ctx.restore();
     }
     // Outer Ring
