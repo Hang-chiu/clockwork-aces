@@ -38,6 +38,11 @@
     graze:       ["audio/sfx_graze.mp3", 0.38],
     bulletTime:  ["audio/sfx_bullet_time.mp3", 0.60],
     eliteCancel: ["audio/sfx_elite_cancel.mp3", 0.74],
+    ultReady:    ["audio/sfx_ult_ready.mp3", 0.64],
+    dailyClear:  ["audio/sfx_daily_clear.mp3", 0.74],
+    share:       ["audio/sfx_share.mp3", 0.50],
+    tutorial:    ["audio/sfx_tutorial.mp3", 0.42],
+    pinkPass:    ["audio/sfx_pink_pass.mp3", 0.16],
   };
 
   const nowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -80,7 +85,7 @@
           this.sfx[k] = new window.Howl({
             src: [src],
             volume: vol,
-            pool: k === "shoot" || k === "hit" || k === "graze" ? 8 : 4,
+            pool: k === "shoot" || k === "hit" || k === "graze" || k === "pinkPass" ? 8 : 4,
             preload: true,
           });
         }
@@ -188,6 +193,11 @@
     graze() { this.play("graze", 1.0 + (Math.random() - 0.5) * 0.12, 60); },
     bulletTime() { this.play("bulletTime", 1.0, 250); },
     eliteCancel() { this.play("eliteCancel", 1.0, 120); },
+    ultReady() { this.play("ultReady", 1.0, 400); },
+    dailyClear() { this.play("dailyClear", 1.0, 400); },
+    shareOk() { this.play("share", 1.0, 180); },
+    tutorialStep() { this.play("tutorial", 1.0 + (Math.random() - 0.5) * 0.04, 70); },
+    pinkPass() { this.play("pinkPass", 1.0 + (Math.random() - 0.5) * 0.06, 160, 0.85); },
   };
 
   window.CA_AUDIO = { AudioSys, SFX_FILES };

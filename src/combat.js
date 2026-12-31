@@ -445,7 +445,7 @@
     G.ultCharge = Math.min(1, G.ultCharge + gain);
     if (G.ultCharge >= 1) {
       G.ultReady = true;
-      if (!wasReady) G.ultReadyBannerT = 1.35;
+      if (!wasReady) { G.ultReadyBannerT = 1.35; AudioSys.ultReady(); }
     }
     G.partnerCharge = Math.min(1, G.partnerCharge + gain * 1.15);
     G.score += Math.round((b.heartPink ? 160 : 80) * (1 + Math.min(4, G.combo * 0.1)));
@@ -935,7 +935,7 @@
         G.ultCharge = Math.min(1, G.ultCharge + (e.large ? 0.034 : 0.016));
         if (G.ultCharge >= 1) {
           G.ultReady = true;
-          if (!wasUlt) G.ultReadyBannerT = 1.35;
+          if (!wasUlt) { G.ultReadyBannerT = 1.35; AudioSys.ultReady(); }
         }
         explode(e.x, e.y, e.color, e.large ? 22 : 12, e.r * 1.9);
         AudioSys.kill(e.large, G.combo);
@@ -1092,7 +1092,10 @@
         { ok: (G.ultsUsed || 0) >= 1, text: "發動至少 1 次王牌奧義" },
       ];
       stageStars = criteria.filter((c) => c.ok).length;
-      if (cleared && DAILY) DAILY.markDailyClear(safeScore);
+      if (cleared && DAILY) {
+        DAILY.markDailyClear(safeScore);
+        AudioSys.dailyClear();
+      }
     }
     if (DAILY) DAILY.noteRun(G, player);
     const deathLabel = !cleared
@@ -1653,7 +1656,7 @@
     G.ultCharge = Math.min(1, G.ultCharge + 0.026 * dt * (1 + (player.plugins.hourglass || 0) * 0.18));
     if (G.ultCharge >= 1) {
       G.ultReady = true;
-      if (!wasUltPassive) G.ultReadyBannerT = 1.35;
+      if (!wasUltPassive) { G.ultReadyBannerT = 1.35; AudioSys.ultReady(); }
     }
 
     // Pink Star passive generator (#49)
@@ -1896,6 +1899,10 @@
         if (eb.pink && player.absorbing) absorbPink(eb);
         else if (eb.pink) {
           // Pink orbs are absorb pickups. Unabsorbed pinks pass through and never chip the core.
+          if (!eb.pinkPassed) {
+            eb.pinkPassed = true;
+            AudioSys.pinkPass();
+          }
         } else {
           eb.dead = true;
           hitPlayer({ kind: "bullet", label: eb.style === "needle" ? "針彈" : eb.style === "gear" ? "齒輪彈" : "敵彈" });
@@ -1911,7 +1918,7 @@
         G.ultCharge = Math.min(1, G.ultCharge + 0.032);
         if (G.ultCharge >= 1) {
           G.ultReady = true;
-          if (!wasG) G.ultReadyBannerT = 1.35;
+          if (!wasG) { G.ultReadyBannerT = 1.35; AudioSys.ultReady(); }
         }
         G.partnerCharge = Math.min(1, G.partnerCharge + 0.022);
         emit("graze", { x: (eb.x + player.x) / 2, y: (eb.y + player.y) / 2 });
