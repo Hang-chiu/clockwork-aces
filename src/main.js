@@ -6,6 +6,8 @@
   const C = window.CA_COMBAT;
   const PX = window.CA_PIXI || null;
   const UI = window.CA_UI;
+  const FEEL = window.CA_FEEL || null;
+  const PERF = window.CA_PERF || null;
 
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d", { alpha: true });
@@ -14,10 +16,11 @@
   const keys = Object.create(null);
   const pointers = new Map();
   let lastDrag = null;
-  let W = 430, H = 860, dpr = 1, lastT = 0;
+  let W = 430, H = 860, dpr = 1, lastT = 0, acc = 0, lastQuality = "high";
 
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cap = PERF ? PERF.dprCap() : 2;
+    dpr = Math.min(window.devicePixelRatio || 1, cap);
     W = window.innerWidth || 430;
     H = window.innerHeight || 860;
     canvas.width = Math.round(W * dpr);
@@ -26,7 +29,10 @@
     canvas.style.height = H + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     C.setViewport(W, H);
-    if (PX) PX.resize(W, H, C.sc);
+    if (PX) {
+      PX.resize(W, H, C.sc);
+      if (typeof PX.setQuality === "function") PX.setQuality(PERF ? PERF.state.quality : "high");
+    }
     UI.layoutButtons(W, H, C.sc);
   }
 
@@ -34,6 +40,7 @@
     const d = Math.min(0.05, Math.max(0.001, dt));
     const G = C.G;
     UI.updateUiFx(d);
+    if (typeof Meta.noteFrame === "function") Meta.noteFrame(d);
 
     const vol = G.state === "playing" ? 1.0 : (G.state === "paused" || G.state === "results" || G.state === "levelup" || G.state === "wheel") ? 0.32 : G.state === "intro" ? 0.42 : 0.65;
     AudioSys.syncScene(vol);
@@ -112,8 +119,14 @@
     if (!pointers.has(id) || C.G.state !== "playing" || !C.player) return;
     const prev = pointers.get(id);
     const dx = x - prev.x, dy = y - prev.y;
-    C.player.x = Math.max(26 * C.sc, Math.min(W - 26 * C.sc, C.player.x + dx));
-    C.player.y = Math.max(70 * C.sc, Math.min(H - 72 * C.sc, C.player.y + dy));
+    C.player.x += dx;
+    C.player.y += dy;
+    if (FEEL) FEEL.clampPlayer(C.player, W, H, C.sc);
+    else {
+      C.player.x = Math.max(26 * C.sc, Math.min(W - 26 * C.sc, C.player.x));
+      C.player.y = Math.max(70 * C.sc, Math.min(H - 122 * C.sc, C.player.y));
+    }
+    if (UI.noteTutorialDrag) UI.noteTutorialDrag();
     pointers.set(id, { x, y });
     lastDrag = { id, x, y };
   }
@@ -161,9 +174,20 @@
   resize();
 
   function tick(ts) {
-    const dt = lastT ? (ts - lastT) / 1000 : 1 / 60;
+    const raw = lastT ? (ts - lastT) / 1000 : 1 / 60;
     lastT = ts;
-    updateFrame(dt);
+    if (PERF) {
+      PERF.noteFrame(raw);
+      if (PERF.state.quality !== lastQuality) {
+        lastQuality = PERF.state.quality;
+        resize();
+      }
+      const stepped = PERF.consume(acc, raw);
+      acc = stepped.acc;
+      for (let i = 0; i < stepped.steps; i++) updateFrame(stepped.step);
+    } else {
+      updateFrame(Math.min(0.05, Math.max(0.001, raw)));
+    }
     renderFrame();
     requestAnimationFrame(tick);
   }
@@ -172,7 +196,7 @@
   if (typeof window !== "undefined") {
     window.__ca = {
       DATA: window.CA_DATA, AUDIO: AudioSys, ART: window.CA_ART, COMBAT: C, PIXI: PX, UI,
-      updateFrame, renderFrame, onDown, onMove, onUp, resize,
+      updateFrame, renderFrame, onDown, onMove, onUp, resize, PERF, FEEL,
     };
   }
 })();
