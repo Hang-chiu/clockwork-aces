@@ -2265,12 +2265,13 @@
   function drawTutorial(ctx, W, H, sc) {
     const G = C.G, p = C.player;
     if (!p) return;
-    if (ui.tutorialStep === 0 && ui.tutorialDrag) ui.tutorialStep = 1;
-    if (ui.tutorialStep <= 1 && p.absorbing) ui.tutorialStep = 2;
+    if (ui.tutorialStep === 0 && ui.tutorialDrag) { ui.tutorialStep = 1; AudioSys.tutorialStep(); }
+    if (ui.tutorialStep <= 1 && p.absorbing) { ui.tutorialStep = 2; AudioSys.tutorialStep(); }
     if (ui.tutorialStep <= 2 && G.pinks > 0) {
       ui.tutorialStep = 3;
       Meta.tutorialDone = true;
       Meta.save();
+      AudioSys.tutorialStep();
     }
     if (Meta.tutorialDone || ui.tutorialStep >= 3) return;
     const steps = [
@@ -2588,6 +2589,7 @@
         if (SHARE) {
           const payload = SHARE.payloadFromRun(G, Meta, window.CA_DATA.BOSSES, window.CA_DATA.CHAPTERS);
           Promise.resolve(SHARE.shareRun(payload)).then((r) => {
+            if (r && r.ok) AudioSys.shareOk();
             showNotice(r && r.ok ? "戰績卡已準備分享" : "已改為下載戰績卡", PAL.SUN);
           }).catch(() => showNotice("分享失敗，請改下載", PAL.RED));
         }

@@ -138,7 +138,7 @@ async function runTests() {
     assert.ok(st.size > 1024, rel + " must exist and be > 1KB (got " + st.size + ")");
   }
   AUDIO.init(); AUDIO.wake(); AUDIO.syncScene(0.72); AUDIO.syncBoss(true); AUDIO.syncBoss(false);
-  for (const fn of ["uiClick", "uiBounce", "coinFly", "starStamp", "shoot", "hit", "kill", "pinkAbsorb", "ultActivate", "switchStinger", "alertSiren", "teslaZap", "evoFanfare", "wheelTick", "wheelWin", "barBreak", "clearSlam", "crateBreak", "focusPickup", "pinkStarSpawn", "comicPanel", "bossEnter", "bombLaunch", "bombWhistle", "hurt", "introFanfare", "graze", "bulletTime", "eliteCancel"]) {
+  for (const fn of ["uiClick", "uiBounce", "coinFly", "starStamp", "shoot", "hit", "kill", "pinkAbsorb", "ultActivate", "switchStinger", "alertSiren", "teslaZap", "evoFanfare", "wheelTick", "wheelWin", "barBreak", "clearSlam", "crateBreak", "focusPickup", "pinkStarSpawn", "comicPanel", "bossEnter", "bombLaunch", "bombWhistle", "hurt", "introFanfare", "graze", "bulletTime", "eliteCancel", "ultReady", "dailyClear", "shareOk", "tutorialStep", "pinkPass"]) {
     assert.strictEqual(typeof AUDIO[fn], "function", "AudioSys." + fn + " must exist");
     AUDIO[fn](1);
   }
