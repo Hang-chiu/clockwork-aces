@@ -3,6 +3,9 @@
   const { PAL, PILOTS, TECHS, PLUGINS, BASE_UPGRADES, BOSSES, CHAPTERS, Meta } = window.CA_DATA;
   const { AudioSys } = window.CA_AUDIO;
   const { drawAircraft3D, drawCell, inkPanel, inkLabel, drawSkinAura, roundRectPath } = window.CA_ART;
+  const FEEL = window.CA_FEEL || null;
+  const PERF = window.CA_PERF || null;
+  const DAILY = window.CA_DAILY || null;
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -90,6 +93,16 @@
     crateSpawned: false,
     eliteAlerted: false,
     midBossDone: false,
+    midBossNum: 0,
+    lastHit: null,
+    ultsUsed: 0,
+    bombsUsed: 0,
+    bossesKilled: 0,
+    ultReadyBannerT: 0,
+    runPilotId: null,
+    savedPilot: null,
+    dailySpec: null,
+    openingT: 0,
     draft: null,
     draftKind: "xp",
     draftRerolls: 1,
@@ -141,11 +154,12 @@
     const pf = Meta.pilotDef();
     const lv = Meta.pilotLevel(pf.id);
     const maxLives = 3 + (pf.id === "vincent" ? 1 : 0);
+    const maxY = FEEL ? FEEL.playerMaxY(H, sc) : H - 122 * sc;
     return {
-      x: W / 2, y: H - 140 * sc, r: 16 * sc,
+      x: W / 2, y: Math.min(H - 140 * sc, maxY), r: 16 * sc,
       lives: maxLives, maxLives,
       shield: pf.id === "vincent" ? 2 : 1,
-      bombs: 2,
+      bombs: 3,
       invuln: 1.5,
       spread: pf.id === "elsa" ? 1 : 0,
       rapid: 0,
@@ -167,9 +181,17 @@
     };
   }
 
+  function restoreSavedPilot() {
+    if (G.savedPilot) {
+      Meta.selectedPilot = G.savedPilot;
+      G.savedPilot = null;
+    }
+  }
+
   function startRun(mode = "challenge", chapterId = 1, skipCutscene = false) {
     const ch = CHAPTERS.find((c) => c.id === chapterId) || CHAPTERS[0];
     resetRunFx();
+    restoreSavedPilot();
     if (mode === "story" && !skipCutscene) {
       G.mode = "story"; G.chapterId = ch.id;
       G.cutscene = { ch, idx: 0, t: 0 };
@@ -180,14 +202,24 @@
     G.mode = mode;
     G.chapterId = ch.id;
     G.state = "playing";
-    G.time = 0; G.wave = 1; G.waveMax = mode === "story" ? ch.waves : 999;
+    G.time = 0; G.wave = 1; G.waveMax = mode === "story" ? ch.waves : (mode === "daily" ? 5 : 999);
+    G.midBossNum = 0; G.lastHit = null; G.ultsUsed = 0; G.bombsUsed = 0; G.bossesKilled = 0;
+    G.ultReadyBannerT = 0; G.openingT = 0; G.dailySpec = null; G.runPilotId = Meta.selectedPilot;
+    if (mode === "daily" && DAILY) {
+      const spec = DAILY.todaySpec();
+      G.dailySpec = spec;
+      G.savedPilot = Meta.selectedPilot;
+      Meta.selectedPilot = spec.pilotId;
+      G.runPilotId = spec.pilotId;
+      DAILY.ensureToday();
+    }
     G.killsWave = 0; G.killGoal = 8; G.score = 0; G.combo = 0; G.comboT = 0;
     G.closePopCd = 0; G.grazeFlashT = 0; G.comboMilestoneT = 0; G.comboMilestoneText = "";
     G.pinks = 0; G.graze = 0; G.bulletTimeT = 0; G.bulletTimeCd = 0;
     G.squadSeq = 0; G.squadCounts = Object.create(null); G.formIdx = 0;
     G.hitsTaken = 0; G.bossActive = false; G.bossNum = 0;
     G.shake = 0; G.flash = 0; G.hitStop = 0;
-    G.ultCharge = 0; G.ultReady = false; G.ultActiveT = 0; G.ultCutin = null;
+    G.ultCharge = 0.28; G.ultReady = false; G.ultActiveT = 0; G.ultCutin = null;
     G.ultKind = null; G.ultFx = null; G.ultSlowT = 0; G.lastStunt = null;
     const pids = PILOTS.map((p) => p.id);
     G.partnerId = pids[(pids.indexOf(Meta.selectedPilot) + 1) % pids.length];
@@ -209,23 +241,35 @@
     G.eliteAlerted = false;
     G.spawnTimer = 0.85;
     G.waveT = 0;
-    const isFinalBoss = G.mode === "story" ? n >= G.waveMax : n % 5 === 0;
-    const isMidBoss = !isFinalBoss && ((G.mode === "story" && n === Math.ceil(G.waveMax / 2)) || (G.mode === "challenge" && n % 5 === 3 && n >= 3));
+    const storyLike = G.mode === "story" || G.mode === "daily";
+    const isFinalBoss = storyLike ? n >= G.waveMax : n % 5 === 0;
+    const isMidBoss = !isFinalBoss && ((storyLike && n === Math.ceil(G.waveMax / 2)) || (G.mode === "challenge" && n % 5 === 3 && n >= 3));
     if (isFinalBoss) {
       G.bossActive = true;
       G.bossNum++;
-      spawnBoss(G.mode === "story" ? CHAPTERS[G.chapterId - 1].bossKind : (G.bossNum - 1) % BOSSES.length, false);
+      const finaleKind = G.mode === "story"
+        ? CHAPTERS[G.chapterId - 1].bossKind
+        : G.mode === "daily" && G.dailySpec
+          ? G.dailySpec.bossKind
+          : (G.bossNum - 1) % BOSSES.length;
+      spawnBoss(finaleKind, false);
     } else if (isMidBoss) {
       G.bossActive = true;
       G.midBossDone = false;
-      spawnBoss((G.chapterId + n) % BOSSES.length, true);
+      G.midBossNum++;
+      const midKind = G.mode === "daily" && G.dailySpec
+        ? (G.dailySpec.bossKind + 3) % BOSSES.length
+        : (G.midBossNum - 1) % BOSSES.length;
+      spawnBoss(midKind, true);
     } else {
       G.bossActive = false;
-      G.killGoal = Math.min(26, 7 + n * 2);
+      G.killGoal = G.mode === "story" || G.mode === "daily"
+        ? Math.min(16, 6 + n + Math.floor((G.chapterId || 1) / 4))
+        : Math.min(26, 7 + n * 2);
       const ch = CHAPTERS[G.chapterId - 1];
       G.chalkBannerT = 1.35;
-      G.chalkTitle = G.mode === "story" ? (ch.code + " · 第 " + n + "/" + G.waveMax + " 波") : ("第 " + n + " 波");
-      G.chalkSub = G.mode === "story" ? ch.title : "ENDLESS CLOUDIA SKY";
+      G.chalkTitle = G.mode === "story" ? (ch.code + " · 第 " + n + "/" + G.waveMax + " 波") : G.mode === "daily" ? ("每日挑戰 · 第 " + n + "/" + G.waveMax + " 波") : ("第 " + n + " 波");
+      G.chalkSub = G.mode === "story" ? ch.title : G.mode === "daily" ? (G.dailySpec ? G.dailySpec.bossName : "DAILY ACE RUN") : "ENDLESS CLOUDIA SKY";
       AudioSys.comicPanel();
     }
   }
@@ -234,7 +278,11 @@
     const def = BOSSES[kind % BOSSES.length];
     const ch = (G.mode === "story" && !isMini) ? CHAPTERS[G.chapterId - 1] : null;
     const barks = (ch && ch.bossBarks && ch.bossBarks.length === 3) ? ch.bossBarks : null;
-    const hpBase = isMini ? (110 + G.wave * 24) : (240 + G.wave * 42 + G.bossNum * 80);
+    const dps = player ? player.dmgBase : 1.5;
+    const pilotScale = clamp(dps / 1.5, 0.92, 1.28);
+    const hpBase = isMini
+      ? Math.round((96 + G.wave * 18) * pilotScale)
+      : Math.round((240 + G.wave * 42 + G.bossNum * 80) * clamp(dps / 1.5, 0.95, 1.18));
     ebullets = [];
     enemies = enemies.filter((e) => e.type === "boss");
     enemies.push({
@@ -332,7 +380,8 @@
     let pink = Boolean(opts.pink);
     if (!pink && !opts.noPink) {
       G.pinkShotSeq++;
-      if (G.pinkShotSeq % 5 === 0) pink = true;
+      const pinkEvery = G.time < 50 ? 3 : 5;
+      if (G.pinkShotSeq % pinkEvery === 0) pink = true;
     }
     const b = {
       x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
@@ -348,7 +397,8 @@
   }
 
   function explode(x, y, color, count = 12, radius = 26 * sc) {
-    for (let i = 0; i < count && particles.length < 300; i++) {
+    const pCap = PERF ? PERF.particleCap() : 300;
+    for (let i = 0; i < count && particles.length < pCap; i++) {
       const a = rand(0, TAU);
       const fx = i === 0 ? "burst" : i === 1 && count >= 12 ? "shock" : i <= 5 && count >= 10 ? "puff" : "spark";
       const sp = fx === "burst" || fx === "shock" ? 0 : fx === "puff" ? rand(35, 95) * sc : rand(120, 290) * sc;
@@ -390,9 +440,13 @@
     G.combo++; G.comboT = 3.0;
     Meta.incStat("pinks", 1);
     const hg = 1 + (player.plugins.hourglass || 0) * 0.18;
-    const gain = (b.heartPink ? 0.16 : 0.085) * hg;
+    const gain = (b.heartPink ? 0.22 : 0.13) * hg;
+    const wasReady = G.ultReady;
     G.ultCharge = Math.min(1, G.ultCharge + gain);
-    if (G.ultCharge >= 1) G.ultReady = true;
+    if (G.ultCharge >= 1) {
+      G.ultReady = true;
+      if (!wasReady) G.ultReadyBannerT = 1.35;
+    }
     G.partnerCharge = Math.min(1, G.partnerCharge + gain * 1.15);
     G.score += Math.round((b.heartPink ? 160 : 80) * (1 + Math.min(4, G.combo * 0.1)));
     gainXp(b.heartPink ? 28 : 14);
@@ -801,6 +855,7 @@
     if (!player || G.state !== "playing" || !G.ultReady) return false;
     G.ultReady = false;
     G.ultCharge = 0;
+    G.ultsUsed = (G.ultsUsed || 0) + 1;
     const pf = Meta.pilotDef();
     beginUltFx(pf.ultKind);
     G.ultCutin = { pilot: pf, t: 0, dur: 1.4 };
@@ -823,6 +878,7 @@
   function useBomb() {
     if (!player || G.state !== "playing" || player.bombs <= 0 || G.bombSeq) return false;
     player.bombs--;
+    G.bombsUsed = (G.bombsUsed || 0) + 1;
     player.invuln = Math.max(player.invuln, 2.3);
     // Instant panic-save clearing near player while the aircraft performs carpet-bombing
     for (const eb of ebullets) {
@@ -875,6 +931,12 @@
         G.score += Math.round((e.score || 120) * (1 + Math.min(3, G.combo * 0.08)));
         gainXp(e.large ? 34 : 18);
         G.partnerCharge = Math.min(1, G.partnerCharge + (e.large ? 0.08 : 0.035));
+        const wasUlt = G.ultReady;
+        G.ultCharge = Math.min(1, G.ultCharge + (e.large ? 0.034 : 0.016));
+        if (G.ultCharge >= 1) {
+          G.ultReady = true;
+          if (!wasUlt) G.ultReadyBannerT = 1.35;
+        }
         explode(e.x, e.y, e.color, e.large ? 22 : 12, e.r * 1.9);
         AudioSys.kill(e.large, G.combo);
         if (e.large) {
@@ -917,10 +979,11 @@
   function onBossDefeat(e) {
     emit("bossDie", { e, x: e.x, y: e.y, r: e.r, mini: e.isMini });
     Meta.incStat("bosses", 1);
+    G.bossesKilled = (G.bossesKilled || 0) + 1;
     G.score += 3500;
     G.hitStop = 0.22;
     G.clearBannerT = 1.65;
-    G.flash = 0.6; G.flashColor = "255,235,140";
+    G.flash = 0.18; G.flashColor = "255,235,140";
     G.shake = 16;
     ebullets = [];
     explode(e.x, e.y, "#ffd34d", 28, e.r * 2.4);
@@ -931,7 +994,7 @@
     }
     if (e.isMini) {
       G.pendingNext = { kind: "wheel", t: 1.5 };
-    } else if (G.mode === "story") {
+    } else if (G.mode === "story" || G.mode === "daily") {
       G.pendingNext = { kind: "victory", t: 1.75 };
     } else {
       G.pendingNext = { kind: "draft", t: 1.5 };
@@ -970,8 +1033,9 @@
     particles.push({ x: player.x, y: player.y, vx: 0, vy: 0, fx: "shock", angle: 0, size: rad, life: 0.36, max: 0.36, color });
   }
 
-  function hitPlayer() {
+  function hitPlayer(reason) {
     if (!player || player.invuln > 0) return;
+    G.lastHit = reason || { kind: "bullet", label: "敵彈" };
     if (player.shield > 0) {
       emit("shield", { x: player.x, y: player.y });
       player.shield--;
@@ -990,6 +1054,8 @@
     clearBulletsInRadius(155 * sc, "#ff4b4b");
     AudioSys.hurt();
     explode(player.x, player.y, "#ff4b4b", 18, 40 * sc);
+    const why = FEEL ? FEEL.deathLabel(G.lastHit) : "被敵彈擊中";
+    texts.push({ x: player.x, y: player.y - 48 * sc, text: why, comic: true, life: 1.05, max: 1.05, color: "#ff8aa8", vy: -28 });
     if (player.lives <= 0) {
       finishRun(false);
     }
@@ -1019,13 +1085,27 @@
         { ok: c1 && c3, text: ch.timeLimit + "秒內通關 (" + Math.round(G.time) + "s)" },
       ];
       if (stageStars > (Meta.chapterStars[ch.id] || 0)) Meta.chapterStars[ch.id] = stageStars;
+    } else if (G.mode === "daily") {
+      criteria = [
+        { ok: cleared, text: "擊破今日指定魔王" },
+        { ok: G.pinks >= 8, text: "吸收 8 顆粉紅彈幕 (" + G.pinks + "/8)" },
+        { ok: (G.ultsUsed || 0) >= 1, text: "發動至少 1 次王牌奧義" },
+      ];
+      stageStars = criteria.filter((c) => c.ok).length;
+      if (cleared && DAILY) DAILY.markDailyClear(safeScore);
     }
+    if (DAILY) DAILY.noteRun(G, player);
+    const deathLabel = !cleared
+      ? (G.lastHit && FEEL ? FEEL.deathLabel(G.lastHit) : "主動撤退或中止任務")
+      : "";
+    const rank = FEEL ? FEEL.rankFor(safeScore, G.wave, cleared) : "C";
     Meta.save();
     Meta.checkAch();
     Meta.flush();
     resetRunFx();
-    G.results = { cleared, bonusPts, starsEarned, stageStars, criteria };
+    G.results = { cleared, bonusPts, starsEarned, stageStars, criteria, deathLabel, rank, lastHit: G.lastHit };
     G.state = "results";
+    restoreSavedPilot();
     AudioSys.syncBoss(false);
   }
 
@@ -1454,8 +1534,9 @@
 
   function updatePlaying(dt, keys, pointers) {
     if (G.hitStop > 0) { G.hitStop = Math.max(0, G.hitStop - dt); return; }
-    G.time += dt; G.waveT += dt;
+    G.time += dt; G.waveT += dt; G.openingT += dt;
     G.skyY += 68 * sc * dt;
+    if (G.ultReadyBannerT > 0) G.ultReadyBannerT = Math.max(0, G.ultReadyBannerT - dt);
     if (G.shake > 0) G.shake = Math.max(0, G.shake - 32 * dt);
     if (G.flash > 0) G.flash = Math.max(0, G.flash - 2 * dt);
     if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
@@ -1539,8 +1620,11 @@
     if (keys["arrowright"] || keys["d"]) player.x += sp;
     if (keys["arrowup"] || keys["w"]) player.y -= sp;
     if (keys["arrowdown"] || keys["s"]) player.y += sp;
-    player.x = clamp(player.x, 26 * sc, W - 26 * sc);
-    player.y = clamp(player.y, 70 * sc, H - 72 * sc);
+    if (FEEL) FEEL.clampPlayer(player, W, H, sc);
+    else {
+      player.x = clamp(player.x, 26 * sc, W - 26 * sc);
+      player.y = clamp(player.y, 70 * sc, H - 122 * sc);
+    }
     const vx = (player.x - prevX) / Math.max(dt, 0.004);
     player.bank = clamp(player.bank + (clamp(vx / (320 * sc), -0.45, 0.45) - player.bank) * (1 - Math.exp(-12 * dt)), -0.45, 0.45);
     if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
@@ -1563,14 +1647,22 @@
         if (d <= 28 * sc + b.r) absorbPink(b);
         else if (d <= pullR) { b.x += (dx / d) * 760 * sc * dt; b.y += (dy / d) * 760 * sc * dt; }
       }
-    } else {
-      fireMainWeapons(dt);
+    }
+    fireMainWeapons(dt);
+    const wasUltPassive = G.ultReady;
+    G.ultCharge = Math.min(1, G.ultCharge + 0.026 * dt * (1 + (player.plugins.hourglass || 0) * 0.18));
+    if (G.ultCharge >= 1) {
+      G.ultReady = true;
+      if (!wasUltPassive) G.ultReadyBannerT = 1.35;
     }
 
     // Pink Star passive generator (#49)
     G.pinkStarCd -= dt;
+    if (G.openingT > 3.2 && G.openingT < 3.3 && G.pinks === 0) {
+      shootEnemyBullet(player.x, -18 * sc, Math.PI / 2, 88 * sc, { pink: true, pinkStar: true, r: 9.5 * sc, life: 8.5 });
+    }
     if (G.pinkStarCd <= 0 && !G.pendingNext) {
-      G.pinkStarCd = Math.max(4.8, 8.8 - (player.plugins.pinkstar || 0) * 1.4);
+      G.pinkStarCd = Math.max(4.2, G.time < 50 ? 5.6 : 8.8 - (player.plugins.pinkstar || 0) * 1.4);
       shootEnemyBullet(rand(52 * sc, W - 52 * sc), -18 * sc, Math.PI / 2, 92 * sc, { pink: true, pinkStar: true, r: 9.5 * sc, life: 8.5 });
       AudioSys.pinkStarSpawn();
     }
@@ -1595,7 +1687,8 @@
       }
       G.spawnTimer -= dt;
       if (G.spawnTimer <= 0 && enemies.length <= 4) {
-        G.spawnTimer = Math.max(2.1, 3.05 - G.wave * 0.08);
+        const pace = (G.mode === "story" || G.mode === "daily") ? 0.12 : 0.08;
+        G.spawnTimer = Math.max(1.7, 2.85 - G.wave * pace);
         spawnFormation();
       }
       if (G.killsWave >= G.killGoal) startWave(G.wave + 1);
@@ -1732,7 +1825,7 @@
       if (dist <= player.r + d.r + 8 * sc) {
         if (d.type === "gem") { G.score += 400; Meta.points += 25; texts.push({ x: player.x, y: player.y - 34 * sc, text: "✦ +400", life: 0.9, max: 0.9, color: PAL.SUN, vy: -34 }); }
         else if (d.type === "shield") { player.shield = Math.min(3, player.shield + 1); texts.push({ x: player.x, y: player.y - 34 * sc, text: "🛡 +1", life: 0.9, max: 0.9, color: PAL.TEAL, vy: -34 }); }
-        else if (d.type === "bomb") { player.bombs = Math.min(3, player.bombs + 1); texts.push({ x: player.x, y: player.y - 34 * sc, text: "💣 +1", life: 0.9, max: 0.9, color: PAL.RED, vy: -34 }); }
+        else if (d.type === "bomb") { player.bombs = Math.min(4, player.bombs + 1); texts.push({ x: player.x, y: player.y - 34 * sc, text: "💣 +1", life: 0.9, max: 0.9, color: PAL.RED, vy: -34 }); }
         else if (d.type === "focus") { player.focusT = 5.5; AudioSys.focusPickup(); texts.push({ x: player.x, y: player.y - 34 * sc, text: "◎ 準心聚焦!", life: 1.0, max: 1.0, color: PAL.CYAN, vy: -36 }); }
         AudioSys.uiClick("confirm");
         drops.splice(i, 1);
@@ -1801,16 +1894,25 @@
       const dist = Math.hypot(eb.x - player.x, eb.y - player.y);
       if (dist <= eb.r + player.r * 0.72) {
         if (eb.pink && player.absorbing) absorbPink(eb);
-        else { eb.dead = true; hitPlayer(); }
-        eb.dead = true;
+        else if (eb.pink) {
+          // Pink orbs are absorb pickups. Unabsorbed pinks pass through and never chip the core.
+        } else {
+          eb.dead = true;
+          hitPlayer({ kind: "bullet", label: eb.style === "needle" ? "針彈" : eb.style === "gear" ? "齒輪彈" : "敵彈" });
+        }
+        if (!eb.pink || player.absorbing) eb.dead = true;
       } else if (!eb.grazed && !eb.dead && dist <= eb.r + player.r * 2.55) {
         eb.grazed = true;
         G.graze++;
         bumpCombo();
         G.grazeFlashT = 0.28;
         G.score += 35;
-        G.ultCharge = Math.min(1, G.ultCharge + 0.018);
-        if (G.ultCharge >= 1) G.ultReady = true;
+        const wasG = G.ultReady;
+        G.ultCharge = Math.min(1, G.ultCharge + 0.032);
+        if (G.ultCharge >= 1) {
+          G.ultReady = true;
+          if (!wasG) G.ultReadyBannerT = 1.35;
+        }
         G.partnerCharge = Math.min(1, G.partnerCharge + 0.022);
         emit("graze", { x: (eb.x + player.x) / 2, y: (eb.y + player.y) / 2 });
         AudioSys.graze();
@@ -1822,7 +1924,7 @@
     for (const e of enemies) {
       if (!e.dead && Math.hypot(e.x - player.x, e.y - player.y) <= e.r * 0.75 + player.r * 0.7) {
         if (e.type !== "boss") damageEnemy(e, 999);
-        hitPlayer();
+        hitPlayer({ kind: "body", label: e.name || "敵機" });
       }
     }
 
@@ -2325,6 +2427,13 @@
         ctx.bezierCurveTo(b.r * 1.2, b.r * 0.15, b.r * 1.1, -b.r, 0, -b.r * 0.3);
         ctx.bezierCurveTo(-b.r * 1.1, -b.r, -b.r * 1.2, b.r * 0.15, 0, b.r * 0.9);
         ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (b.pink) {
+        ctx.strokeStyle = "rgba(255, 170, 220, 0.95)"; ctx.lineWidth = 2.2 * sc;
+        ctx.beginPath(); ctx.arc(0, 0, b.r * 1.38, 0, TAU); ctx.stroke();
+        ctx.fillStyle = PAL.PINK; ctx.strokeStyle = PAL.INK; ctx.lineWidth = 1.8 * sc;
+        ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = "#fff6fb"; ctx.lineWidth = 1.8 * sc;
+        ctx.beginPath(); ctx.moveTo(-b.r * 0.42, 0); ctx.lineTo(b.r * 0.42, 0); ctx.moveTo(0, -b.r * 0.42); ctx.lineTo(0, b.r * 0.42); ctx.stroke();
       } else {
         ctx.fillStyle = b.color; ctx.strokeStyle = PAL.INK; ctx.lineWidth = 1.8 * sc;
         ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU); ctx.fill(); ctx.stroke();
@@ -2355,8 +2464,10 @@
         }
         ctx.restore();
       }
-      const blink = player.invuln > 0 && Math.floor(player.invuln * 12) % 2 === 0;
-      if (!blink) {
+      const shipA = FEEL ? FEEL.shipAlpha(player.invuln, G.time) : 1;
+      ctx.save();
+      ctx.globalAlpha = shipA;
+      {
         if (!overlayOnly) {
         // Wingmen flanking
         for (let slot = 1; slot <= player.wings; slot++) {
@@ -2420,6 +2531,7 @@
         ctx.beginPath(); ctx.arc(player.x, player.y, Math.max(2.6 * sc, coreR * 0.52), 0, TAU); ctx.fill();
         ctx.restore();
       }
+      ctx.restore();
     }
 
     // Floating Comic Pop Texts
@@ -2438,6 +2550,6 @@
     get enemies() { return enemies; }, get crates() { return crates; }, get drops() { return drops; }, get bombDrops() { return bombDrops; },
     setViewport, startRun, startWave, spawnBoss, spawnEnemy, spawnFormation, shootEnemyBullet, gainXp, openDraft, pickDraft, rerollDraft,
     openLuckyWheel, spinOrCollectWheel, updateWheel, triggerSwitch, triggerUlt, useBomb, damageEnemy, finishRun,
-    updatePlaying, renderWorld, absorbPink, clearUltState,
+    updatePlaying, renderWorld, absorbPink, clearUltState, hitPlayer, restoreSavedPilot,
   };
 })();

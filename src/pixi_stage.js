@@ -1148,6 +1148,17 @@
     app.renderer.resize(w, h);
   }
 
+  function setQuality(q) {
+    if (!active || !app) return;
+    const cap = q === "low" ? 1 : 2;
+    const res = Math.min(window.devicePixelRatio || 1, cap);
+    if (app.renderer.resolution !== res) {
+      app.renderer.resolution = res;
+      app.renderer.resize(W, H);
+    }
+    if (fgCloudLayer) fgCloudLayer.visible = q !== "low";
+  }
+
   function updateParallax(realDt, playDt) {
     if (!active) return;
     const cyber = Meta.theme === "cyber";
@@ -1321,7 +1332,8 @@
     const p = C.player;
     if (p) {
       const pf = Meta.pilotDef();
-      const blink = p.invuln > 0 && Math.floor(p.invuln * 12) % 2 === 0;
+      const FEEL = window.CA_FEEL;
+      const shipA = FEEL ? FEEL.shipAlpha(p.invuln, C.G.time) : 1;
       const bs = C.G.bombSeq;
       let bombScale = 1, bombRoll = 0, bombLiftY = 0;
       if (bs) {
@@ -1331,14 +1343,16 @@
         bombLiftY = -Math.sin(kp * Math.PI) * 24 * sc;
       }
       if (!playerRig) playerRig = makeAircraftRig("pilots", pf.index, 82 * sc, { facingUp: true });
-      playerRig.c.visible = !blink;
-      playerRig.shadow.visible = !blink;
+      playerRig.c.visible = true;
+      playerRig.shadow.visible = true;
       updateAircraftRig(playerRig, p.x, p.y + bombLiftY, {
         bank: p.bank, skinTint: Meta.skinDef().tint, scaleMul: bombScale, rollPhase: bombRoll, key: "pilots", index: pf.index,
       }, realDt, time);
+      playerRig.c.alpha = shipA;
+      if (playerRig.shadow) playerRig.shadow.alpha = 0.28 * shipA;
 
       afterimageCd -= realDt;
-      if (!blink && afterimageCd <= 0 && (bs || C.G.ultActiveT > 0 || p.frenzyT > 0 || Math.abs(p.bank) > 0.28)) {
+      if (afterimageCd <= 0 && (bs || C.G.ultActiveT > 0 || p.frenzyT > 0 || Math.abs(p.bank) > 0.28)) {
         afterimageCd = bs ? 0.032 : 0.045;
         spawnGhost(p.x, p.y + bombLiftY, "pilots", pf.index, 82 * sc * bombScale, bs ? 0xffd34d : C.G.ultActiveT > 0 ? 0xff4fa3 : 0x7fe4ff);
       }
@@ -1349,10 +1363,12 @@
       for (let slot = 1; slot <= p.wings; slot++) {
         for (const s of [-1, 1]) {
           const wr = wingRigs[wi++];
-          wr.c.visible = !blink; wr.shadow.visible = !blink;
+          wr.c.visible = true; wr.shadow.visible = true;
           updateAircraftRig(wr, p.x + s * (38 + (slot - 1) * 26) * sc, p.y + (10 + (slot - 1) * 16) * sc, {
             bank: p.bank, key: "pilots", index: pf.index,
           }, realDt, time);
+          wr.c.alpha = shipA;
+          if (wr.shadow) wr.shadow.alpha = 0.28 * shipA;
         }
       }
       for (let i = wCount; i < wingRigs.length; i++) { wingRigs[i].c.visible = false; wingRigs[i].shadow.visible = false; }
@@ -1589,6 +1605,6 @@
   window.CA_PIXI = {
     get active() { return active; },
     cam, dmgNums, barShards,
-    init, resize, resetCam, updateAndRender, render2DOverlays,
+    init, resize, setQuality, resetCam, updateAndRender, render2DOverlays,
   };
 })();

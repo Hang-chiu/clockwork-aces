@@ -406,6 +406,8 @@
     stats: store.json("stats", { kills: 0, pinks: 0, drafts: 0, bosses: 0, maxWave: 0, evos: 0, switches: 0, wheels: 0 }),
     patrolAt: parseInt(store.get("patrolAt", String(Date.now() - 180000)), 10) || Date.now(),
     theme: store.get("theme", "cyber") === "retro" ? "retro" : "cyber",
+    tutorialDone: store.get("tutorialDone", "") === "1",
+    daily: store.json("daily", { date: "", streak: 0, lastClear: "", bestScore: 0, missions: null }),
     toastQueue: [],
     _dirty: false,
     _flushAcc: 0,
@@ -435,6 +437,8 @@
       store.set("stats", JSON.stringify(this.stats));
       store.set("patrolAt", this.patrolAt);
       store.set("theme", this.theme);
+      store.set("tutorialDone", this.tutorialDone ? "1" : "0");
+      store.set("daily", JSON.stringify(this.daily || {}));
       this._dirty = false;
       this._flushAcc = 0;
     },

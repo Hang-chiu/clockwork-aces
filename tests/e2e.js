@@ -90,7 +90,8 @@ function createHarness(viewW = 430, viewH = 860) {
   win.document = {
     hidden: false,
     createElement: (tag) => {
-      if (tag === "canvas") return { width: 320, height: 320, getContext: () => makeCanvasCtx() };
+      if (tag === "canvas") return { width: 320, height: 320, getContext: () => makeCanvasCtx(), toDataURL: () => "data:image/png;base64,xx" };
+      if (tag === "a") return { click: () => {}, href: "", download: "" };
       return {};
     },
     getElementById: (id) => (id === "game" ? canvas : null),
@@ -98,11 +99,15 @@ function createHarness(viewW = 430, viewH = 860) {
   };
 
   vm.createContext(win);
-  for (const f of ["src/data.js", "src/audio.js", "src/art.js", "src/combat.js", "src/pixi_stage.js", "src/ui.js", "src/main.js"]) {
+  for (const f of ["src/data.js", "src/feel.js", "src/perf.js", "src/daily.js", "src/share.js", "src/audio.js", "src/art.js", "src/combat.js", "src/pixi_stage.js", "src/ui.js", "src/main.js"]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), win, { filename: f });
   }
   win.__ca.storageWrites = () => storageWrites;
   win.__ca.readStore = (k) => (k in store ? store[k] : null);
+  win.__ca.FEEL = win.CA_FEEL;
+  win.__ca.PERF = win.CA_PERF;
+  win.__ca.DAILY = win.CA_DAILY;
+  win.__ca.SHARE = win.CA_SHARE;
   return win.__ca;
 }
 
@@ -562,7 +567,7 @@ async function runTests() {
   }
   assert.ok(stuntPrints.ace.fireball, "Ace absorb stunt should launch exploding fireballs");
   assert.ok(stuntPrints.joey.drills >= 2, "Joey absorb stunt should keep the twin homing drills");
-  assert.ok(stuntPrints.elsa.frenzy && stuntPrints.elsa.extraBullets === 0, "Elsa absorb stunt should enter frenzy without the generic 3-way shot");
+  assert.ok(stuntPrints.elsa.frenzy && !COMBAT.bullets.some((b) => b.stunt && b.stunt !== "elsa"), "Elsa absorb stunt should enter frenzy without a generic stunt shot");
   assert.ok(stuntPrints.phoenix.burn, "Phoenix absorb stunt should launch a burning impact");
   assert.ok(stuntPrints.silvanna.crescent, "Silvanna absorb stunt should fire crescent slashes");
   assert.ok(stuntPrints.vincent.wing && stuntPrints.vincent.shieldGain >= 1, "Vincent absorb stunt should raise a storm wing shield");
@@ -745,6 +750,101 @@ async function runTests() {
   for (let i = 0; i < 10; i++) { desk.updateFrame(0.03); desk.renderFrame(); }
   assert.ok(desk.COMBAT.sc >= 0.78 && desk.COMBAT.sc <= 1.45);
   assert.ok(desk.UI.buttons.ult.x + desk.UI.buttons.ult.w <= 1280);
+
+  // 14) Hit-mobile fairness, cadence, daily loop, share card, frame pacing
+  console.log("14) Verifying readability, ult cadence, daily seed, share card, and frame pacing...");
+  assert.ok(app.FEEL && app.FEEL.shipVisible(), "Ship stays visible helper");
+  assert.ok(app.FEEL.shipAlpha(1.2, 0.3) >= 0.55, "Invuln pulse never hides the ship");
+  COMBAT.startRun("challenge", 1, true);
+  const fair = COMBAT.player;
+  fair.invuln = 0; fair.shield = 0; fair.lives = 3; fair.absorbing = false; fair.hasDragged = false;
+  onUp();
+  const livesPink = fair.lives;
+  COMBAT.shootEnemyBullet(fair.x, fair.y, 0, 0, { pink: true, r: 10, noPink: true });
+  updateFrame(0.016);
+  assert.strictEqual(COMBAT.player.lives, livesPink, "Unabsorbed pink orbs must not damage the player");
+  const bulletsBeforeAbsorb = COMBAT.bullets.length;
+  fair.hasDragged = true; fair.absorbing = true; onUp();
+  for (let i = 0; i < 12; i++) updateFrame(0.05);
+  assert.ok(COMBAT.bullets.length > bulletsBeforeAbsorb, "Main cannon keeps firing while absorbing");
+  const maxY = app.FEEL.playerMaxY(860, COMBAT.sc);
+  fair.y = 9999;
+  app.FEEL.clampPlayer(fair, 430, 860, COMBAT.sc);
+  assert.ok(fair.y <= maxY + 0.01, "Ship stays above bottom action buttons");
+  const toastPlay = app.FEEL.toastBox("playing", 430, 860, COMBAT.sc);
+  assert.ok(toastPlay.y >= 150, "Combat toast sits below the top HUD and wave banner");
+  const toastDraft = app.FEEL.toastBox("levelup", 430, 860, COMBAT.sc);
+  assert.ok(toastDraft.y > 400, "Draft toast sits away from the draft title");
+
+  COMBAT.startRun("challenge", 1, true);
+  COMBAT.player.invuln = 40;
+  COMBAT.player.lives = 9;
+  const charge0 = G.ultCharge;
+  for (let i = 0; i < 60 * 32; i++) {
+    COMBAT.player.invuln = 40;
+    updateFrame(1 / 60);
+    if (G.state === "levelup" && G.draft) COMBAT.pickDraft(0);
+    if (G.state === "wheel" && G.wheel) COMBAT.spinOrCollectWheel(true);
+  }
+  assert.ok(G.ultCharge > charge0 + 0.5 || G.ultReady || (G.ultsUsed || 0) > 0, "Ult charges substantially within ~32s");
+  if (G.state !== "playing") COMBAT.startRun("challenge", 1, true);
+  G.ultReady = true; G.ultCharge = 1;
+  assert.strictEqual(COMBAT.triggerUlt(), true, "Charged ult can fire before a typical midboss window");
+
+  const midKinds = [];
+  COMBAT.startRun("challenge", 1, true);
+  for (const wave of [3, 8, 13]) {
+    COMBAT.startWave(wave);
+    const mb = COMBAT.enemies.find((e) => e.type === "boss" && e.isMini);
+    assert.ok(mb, "Challenge wave " + wave + " spawns a midboss");
+    midKinds.push(mb.kind);
+    mb.entering = false; mb.phaseArmorT = 0;
+    COMBAT.damageEnemy(mb, mb.maxhp + 40);
+    for (let i = 0; i < 40 && (G.pendingNext || G.state === "wheel"); i++) {
+      updateFrame(0.05);
+      if (G.state === "wheel" && G.wheel) COMBAT.spinOrCollectWheel(true);
+    }
+    if (G.state === "levelup" && G.draft) COMBAT.pickDraft(0);
+  }
+  assert.ok(new Set(midKinds).size >= 2, "Challenge midbosses cycle instead of repeating one kind");
+
+  const DAILY = app.DAILY;
+  const specA = DAILY.specFor("2026-12-31");
+  const specB = DAILY.specFor("2026-12-31");
+  const specC = DAILY.specFor("2027-01-01");
+  assert.deepStrictEqual(specA, specB, "Daily seed is stable for a calendar day");
+  assert.ok(specA.pilotId && specA.bossKind >= 0, "Daily spec locks a pilot and boss");
+  assert.ok(specA.seed !== specC.seed || specA.bossKind !== specC.bossKind || specA.pilotId !== specC.pilotId, "Adjacent days can roll a different daily");
+  DAILY.ensureToday();
+  assert.ok(Meta.daily && Array.isArray(Meta.daily.missions) && Meta.daily.missions.length === 3, "Daily loop stores 3 local missions");
+  const savedPilot = Meta.selectedPilot;
+  COMBAT.startRun("daily", 1, true);
+  assert.strictEqual(G.mode, "daily");
+  assert.strictEqual(Meta.selectedPilot, DAILY.todaySpec().pilotId, "Daily run locks today's pilot");
+  COMBAT.finishRun(false);
+  assert.strictEqual(Meta.selectedPilot, savedPilot, "Daily run restores the hangar pilot");
+
+  const SHARE = app.SHARE;
+  const payload = SHARE.payloadFromRun(G, Meta, DATA.BOSSES, DATA.CHAPTERS);
+  assert.ok(payload.rank && payload.pilot && payload.score >= 0, "Share payload includes rank, pilot, and score");
+  const card = SHARE.drawCard(null, payload);
+  assert.ok(card, "Share card canvas can be drawn offline");
+
+  const PERF = app.PERF;
+  let acc = 0, sim = 0;
+  for (let i = 0; i < 20; i++) {
+    const stepped = PERF.consume(acc, 0.05);
+    acc = stepped.acc;
+    sim += stepped.steps * stepped.step;
+  }
+  assert.ok(sim > 0.95 && sim < 1.05, "20 FPS frames still advance ~1s of game time (got " + sim.toFixed(3) + ")");
+  PERF.setQuality("low");
+  assert.strictEqual(PERF.dprCap(), 1, "Low quality caps DPR at 1");
+  PERF.setQuality("high");
+
+  G.state = "menu";
+  renderFrame();
+  assert.ok(UI.ui.menuDaily, "Menu exposes the daily challenge card");
 
   console.log("ALL E2E ASSERTIONS PASSED CLEANLY!");
 }

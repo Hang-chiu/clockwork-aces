@@ -4,6 +4,9 @@
   const { AudioSys } = window.CA_AUDIO;
   const { drawAircraft3D, drawCell, isCyber, inkPanel, inkLabel, drawSkinAura, drawSkyBackdrop, drawCoverArt, roundRectPath } = window.CA_ART;
   const C = window.CA_COMBAT;
+  const FEEL = window.CA_FEEL || null;
+  const DAILY = window.CA_DAILY || null;
+  const SHARE = window.CA_SHARE || null;
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const hitRect = (r, x, y) => r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -15,7 +18,9 @@
   // Persistent interactive hitboxes + screen navigation state
   const ui = {
     introSkip: null,
-    menuPatrol: null, menuStory: null, menuChallenge: null,
+    menuPatrol: null, menuStory: null, menuChallenge: null, menuDaily: null,
+    tutorialSkip: null, tutorialStep: 0, tutorialDrag: false,
+    resShare: null,
     navMenu: null, navStory: null, navHangar: null, navShop: null, navAch: null, navMute: null, navTheme: null,
     chapNodes: [], storyPlay: null,
     cutSkip: null, cutNext: null,
@@ -201,9 +206,9 @@
     const pad = 12 * sc;
     buttons.pause = { x: W - pad - 38 * sc, y: pad + 4 * sc, w: 38 * sc, h: 38 * sc };
     buttons.mute = { x: W - pad - 82 * sc, y: pad + 4 * sc, w: 38 * sc, h: 38 * sc };
-    buttons.bomb = { x: pad, y: H - pad - 60 * sc, w: 56 * sc, h: 56 * sc };
-    buttons.switchBtn = { x: pad + 64 * sc, y: H - pad - 64 * sc, w: 62 * sc, h: 62 * sc };
-    buttons.ult = { x: W - pad - 74 * sc, y: H - pad - 74 * sc, w: 74 * sc, h: 74 * sc };
+    buttons.bomb = { x: pad, y: H - pad - 72 * sc, w: 70 * sc, h: 70 * sc };
+    buttons.switchBtn = { x: pad + 82 * sc, y: H - pad - 70 * sc, w: 68 * sc, h: 68 * sc };
+    buttons.ult = { x: W - pad - 82 * sc, y: H - pad - 82 * sc, w: 82 * sc, h: 82 * sc };
   }
 
   function panelBounds(W, H, sc) {
@@ -361,6 +366,19 @@
     ctx.font = "900 " + (13 * sc) + "px sans-serif";
     inkLabel(ctx, "Lv." + Meta.pilotLevel(pf.id) + " " + pf.name + " · 【" + sk.name + "】", W / 2, pcy + 78 * sc, PAL.PAPER, PAL.INK, 3.5 * sc, w);
     ctx.restore();
+
+    if (DAILY) DAILY.ensureToday();
+    const daily = Meta.daily || {};
+    const spec = DAILY ? DAILY.todaySpec() : null;
+    const dr = { x, y: H - 292 * sc, w, h: 52 * sc };
+    ui.menuDaily = dr;
+    inkPanel(ctx, dr.x, dr.y, dr.w, dr.h, daily.clearedToday ? "#7fe4ff" : PAL.SUN, 12 * sc, 2.8 * sc, 3 * sc);
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.font = "900 " + (13 * sc) + "px sans-serif";
+    ctx.fillStyle = tDark();
+    ctx.fillText("📅 每日王牌挑戰  連勝 " + (daily.streak || 0) + " 天", dr.x + 14 * sc, dr.y + 18 * sc);
+    ctx.font = "800 " + (11 * sc) + "px sans-serif";
+    ctx.fillText((spec ? spec.pilotName + " vs " + spec.bossName : "今日種子航道") + (daily.clearedToday ? " · 已完成" : " · 點擊出擊"), dr.x + 14 * sc, dr.y + 36 * sc);
 
     // Patrol Idle Card
     const pending = Meta.patrolPending().pts;
@@ -1430,7 +1448,7 @@
     const cx = (W - cw) / 2;
     ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = "900 " + (12 * sc) + "px sans-serif";
-    inkLabel(ctx, G.mode === "story" ? ("第 " + G.wave + "/" + G.waveMax + " 波 · Lv." + p.runLv) : ("無盡第 " + G.wave + " 波 · Lv." + p.runLv), W / 2, 22 * sc, PAL.PAPER, PAL.INK, 3 * sc);
+    inkLabel(ctx, G.mode === "story" ? ("第 " + G.wave + "/" + G.waveMax + " 波 · Lv." + p.runLv) : G.mode === "daily" ? ("每日第 " + G.wave + "/" + G.waveMax + " 波 · Lv." + p.runLv) : ("無盡第 " + G.wave + " 波 · Lv." + p.runLv), W / 2, 22 * sc, PAL.PAPER, PAL.INK, 3 * sc);
     ctx.fillStyle = PAL.INK; roundRectPath(ctx, cx, 33 * sc, cw, 9 * sc, 4 * sc); ctx.fill();
     ctx.fillStyle = PAL.CYAN; roundRectPath(ctx, cx + 1.5 * sc, 34.5 * sc, Math.max(4 * sc, (cw - 3 * sc) * clamp(p.xp / p.xpGoal, 0, 1)), 6 * sc, 3 * sc); ctx.fill();
     ctx.restore();
@@ -1584,6 +1602,13 @@
     }
 
     // Pilot Ult Comic Cut-In Banner
+    if (G.ultReadyBannerT > 0) {
+      ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "italic 900 " + (22 * sc) + "px sans-serif";
+      inkLabel(ctx, "★ 奧義就緒！點右下發動", W / 2, H * 0.44, PAL.PINK, PAL.INK, 4 * sc, W - 36 * sc);
+      ctx.restore();
+    }
+    if (!Meta.tutorialDone && G.state === "playing") drawTutorial(ctx, W, H, sc);
     if (G.ultCutin) {
       const u = G.ultCutin;
       const slide = clamp(u.t / 0.25, 0, 1);
@@ -2157,10 +2182,13 @@
     ctx.fillText("作戰得分：" + G.score + "   (抵達第 " + G.wave + " 波)", x + 18 * sc, cy + 28 * sc);
     ctx.fillStyle = PAL.SUN;
     ctx.fillText("戰果獎勵：+" + (res.bonusPts || 0) + " 積分 · +" + (res.starsEarned || 0) + " 星章 · 🌸" + G.pinks, x + 18 * sc, cy + 56 * sc);
+    ctx.fillStyle = PAL.SUN;
+    ctx.font = "900 " + (14 * sc) + "px sans-serif";
+    ctx.fillText("評級 " + (res.rank || "C") + (res.deathLabel ? "  ·  " + res.deathLabel : ""), x + 18 * sc, cy + 78 * sc);
 
     if (res.criteria) {
       // Animated 3-Star Chalkboard Stamp-In
-      const starY = cy + 88 * sc;
+      const starY = cy + 108 * sc;
       for (let i = 0; i < 3; i++) {
         const sx = W / 2 + (i - 1) * 44 * sc;
         const earned = i < (res.stageStars || 0);
@@ -2177,7 +2205,7 @@
       ctx.font = "800 " + (12.5 * sc) + "px sans-serif";
       res.criteria.forEach((cr, idx) => {
         ctx.fillStyle = cr.ok ? "#8ef7b4" : "#b8bab5";
-        ctx.fillText((cr.ok ? "☑ " : "☐ ") + cr.text, x + 18 * sc, cy + 120 * sc + idx * 21 * sc);
+        ctx.fillText((cr.ok ? "☑ " : "☐ ") + cr.text, x + 18 * sc, cy + 138 * sc + idx * 21 * sc);
       });
       // Post-mission decrypted story epilogue panel
       const epCh = G.mode === "story" && res.cleared ? CHAPTERS[G.chapterId - 1] : null;
@@ -2213,6 +2241,12 @@
       ctx.fillText("累計成就解鎖：" + Meta.unlockedAch.size + " / " + ACHIEVEMENTS.length, x + 18 * sc, cy + 128 * sc);
     }
 
+    const shareY = H - 140 * sc;
+    ui.resShare = { x, y: shareY, w, h: 44 * sc };
+    inkPanel(ctx, ui.resShare.x, shareY, w, 44 * sc, "#7fe4ff", 12 * sc, 3 * sc, 3 * sc);
+    ctx.textAlign = "center"; ctx.font = "900 " + (15 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
+    ctx.fillText("📤 一鍵分享戰績卡", ui.resShare.x + w / 2, shareY + 22 * sc);
+
     const bY = H - 84 * sc, bw = (w - 12 * sc) / 2;
     ui.resReplay = { x, y: bY, w: bw, h: 48 * sc };
     ui.resMenu = { x: x + bw + 12 * sc, y: bY, w: bw, h: 48 * sc };
@@ -2222,6 +2256,45 @@
     ctx.fillText("再次出擊 🚀", ui.resReplay.x + bw / 2, bY + 24 * sc);
     ctx.fillStyle = tInk();
     ctx.fillText("返回大廳 🏠", ui.resMenu.x + bw / 2, bY + 24 * sc);
+  }
+
+  function noteTutorialDrag() {
+    ui.tutorialDrag = true;
+  }
+
+  function drawTutorial(ctx, W, H, sc) {
+    const G = C.G, p = C.player;
+    if (!p) return;
+    if (ui.tutorialStep === 0 && ui.tutorialDrag) ui.tutorialStep = 1;
+    if (ui.tutorialStep <= 1 && p.absorbing) ui.tutorialStep = 2;
+    if (ui.tutorialStep <= 2 && G.pinks > 0) {
+      ui.tutorialStep = 3;
+      Meta.tutorialDone = true;
+      Meta.save();
+    }
+    if (Meta.tutorialDone || ui.tutorialStep >= 3) return;
+    const steps = [
+      { icon: "👆", title: "按住拖曳", sub: "移動王牌閃避彈幕" },
+      { icon: "✋", title: "放開手指", sub: "進入慢動作並張開吸收渦流" },
+      { icon: "🌸", title: "吸入粉紅彈", sub: "粉彈是補給，不會打傷你" },
+    ];
+    const st = steps[Math.min(2, ui.tutorialStep)];
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 10, 20, 0.38)";
+    ctx.fillRect(0, H * 0.52, W, 118 * sc);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "900 " + (28 * sc) + "px sans-serif";
+    ctx.fillText(st.icon, W / 2, H * 0.52 + 28 * sc);
+    ctx.font = "900 " + (18 * sc) + "px sans-serif";
+    inkLabel(ctx, st.title, W / 2, H * 0.52 + 62 * sc, PAL.SUN, PAL.INK, 3.5 * sc);
+    ctx.font = "800 " + (13 * sc) + "px sans-serif";
+    inkLabel(ctx, st.sub, W / 2, H * 0.52 + 88 * sc, PAL.PAPER, PAL.INK, 3 * sc, W - 40 * sc);
+    const skip = { x: W - 100 * sc, y: H * 0.52 + 8 * sc, w: 88 * sc, h: 32 * sc };
+    ui.tutorialSkip = skip;
+    inkPanel(ctx, skip.x, skip.y, skip.w, skip.h, PAL.SUN, 8 * sc, 2.4 * sc, 2 * sc);
+    ctx.fillStyle = PAL.INK; ctx.font = "900 " + (13 * sc) + "px sans-serif";
+    ctx.fillText("跳過 ▸", skip.x + skip.w / 2, skip.y + skip.h / 2);
+    ctx.restore();
   }
 
   function renderUI(ctx, W, H, sc) {
@@ -2247,10 +2320,10 @@
     }
     if (ui.notice) {
       ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      const tw = Math.min(W - 30 * sc, 310 * sc);
-      inkPanel(ctx, W / 2 - tw / 2, 14 * sc, tw, 34 * sc, ui.notice.col || PAL.SUN, 12 * sc, 2.5 * sc, 3 * sc);
+      const box = FEEL ? FEEL.toastBox(st, W, H, sc) : { x: W / 2 - 155 * sc, y: 14 * sc, w: 310 * sc, h: 34 * sc };
+      inkPanel(ctx, box.x, box.y, box.w, box.h, ui.notice.col || PAL.SUN, 12 * sc, 2.5 * sc, 3 * sc);
       ctx.font = "900 " + (12 * sc) + "px sans-serif"; ctx.fillStyle = PAL.INK;
-      ctx.fillText(ui.notice.txt, W / 2, 31 * sc);
+      ctx.fillText(ui.notice.txt, W / 2, box.y + box.h / 2);
       ctx.restore();
     }
     drawUiFx(ctx);
@@ -2362,6 +2435,9 @@
       if (hitRect(ui.menuChallenge, px, py)) {
         pressBtn("menuChallenge"); AudioSys.uiClick("confirm"); spawnUiFx(px, py, "confirm"); C.startRun("challenge", 1, true); return true;
       }
+      if (hitRect(ui.menuDaily, px, py)) {
+        pressBtn("menuDaily"); AudioSys.uiClick("confirm"); spawnUiFx(px, py, "confirm"); C.startRun("daily", 1, true); return true;
+      }
     }
 
     if (G.state === "story") {
@@ -2472,6 +2548,10 @@
     }
 
     if (G.state === "playing") {
+      if (!Meta.tutorialDone && hitRect(ui.tutorialSkip, px, py)) {
+        Meta.tutorialDone = true; Meta.save(); ui.tutorialStep = 3;
+        AudioSys.uiClick("tap"); return true;
+      }
       if (hitRect(buttons.pause, px, py)) { G.state = "paused"; Meta.flush(); AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true; }
       if (hitRect(buttons.mute, px, py)) { AudioSys.setMuted(!AudioSys.muted); AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true; }
       if (hitRect(buttons.bomb, px, py)) { C.useBomb(); spawnUiFx(px, py, "confirm"); return true; }
@@ -2503,13 +2583,23 @@
     }
 
     if (G.state === "results") {
-      if (hitRect(ui.resReplay, px, py)) { AudioSys.uiClick("confirm"); spawnUiFx(px, py, "confirm"); C.startRun(G.mode, G.chapterId, G.mode === "story"); return true; }
+      if (hitRect(ui.resShare, px, py)) {
+        AudioSys.uiClick("confirm"); spawnUiFx(px, py, "confirm");
+        if (SHARE) {
+          const payload = SHARE.payloadFromRun(G, Meta, window.CA_DATA.BOSSES, window.CA_DATA.CHAPTERS);
+          Promise.resolve(SHARE.shareRun(payload)).then((r) => {
+            showNotice(r && r.ok ? "戰績卡已準備分享" : "已改為下載戰績卡", PAL.SUN);
+          }).catch(() => showNotice("分享失敗，請改下載", PAL.RED));
+        }
+        return true;
+      }
+      if (hitRect(ui.resReplay, px, py)) { AudioSys.uiClick("confirm"); spawnUiFx(px, py, "confirm"); C.startRun(G.mode, G.chapterId, G.mode === "story" || G.mode === "daily"); return true; }
       if (hitRect(ui.resMenu, px, py)) { G.state = "menu"; AudioSys.uiClick("tap"); spawnUiFx(px, py, "tap"); return true; }
     }
     return false;
   }
 
   window.CA_UI = {
-    ui, buttons, uiFx, spawnUiFx, updateUiFx, drawUiFx, showNotice, layoutButtons, renderUI, handleTap,
+    ui, buttons, uiFx, spawnUiFx, updateUiFx, drawUiFx, showNotice, layoutButtons, renderUI, handleTap, noteTutorialDrag,
   };
 })();

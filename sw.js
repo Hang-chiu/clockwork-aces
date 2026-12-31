@@ -1,4 +1,4 @@
-const CACHE = "clockwork-aces-v16";
+const CACHE = "clockwork-aces-v17";
 const ASSETS = [
   "index.html",
   "manifest.webmanifest",
@@ -6,6 +6,10 @@ const ASSETS = [
   "vendor/pixi-filters.js",
   "vendor/howler.min.js",
   "src/data.js",
+  "src/feel.js",
+  "src/perf.js",
+  "src/daily.js",
+  "src/share.js",
   "src/audio.js",
   "src/art.js",
   "src/combat.js",
